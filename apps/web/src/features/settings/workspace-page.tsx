@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { Loading, RequestFailure } from '../../app/feedback'
 import { ModuleForm } from '../workspace/module-form'
 import { useModules } from '../workspace/workspace-api'
@@ -8,7 +9,12 @@ export function WorkspacePage() {
   const modules = useModules(account.id)
   return (
     <section className="card stack">
-      <h2>Your modules</h2>
+      <div className="cardhead">
+        <h2>Your modules</h2>
+        <Link className="pill" to="/settings/tour">
+          Take the tour
+        </Link>
+      </div>
       <p>Choose which modules appear in navigation, reorder them, or give them display names.</p>
       {modules.isPending ? (
         <Loading />

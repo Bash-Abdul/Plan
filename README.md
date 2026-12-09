@@ -1,6 +1,6 @@
 # Dayfold
 
-A calm, general-purpose personal lifestyle planner. This npm workspaces monorepo contains the planner frontend and a standalone API for authentication, user preferences and workspace settings.
+A calm, general-purpose personal lifestyle planner. This npm workspaces monorepo contains the planner frontend and a standalone API for accounts, workspace settings and the core planner domains.
 
 ## Development
 
@@ -16,13 +16,13 @@ npm run preview
 
 Run these commands from the repository root. Vite normally serves development on http://localhost:5173 and preview on http://localhost:4173; it selects another port if occupied. Both servers bind to all interfaces, matching the prototype's development behaviour. `check` runs strict TypeScript checking; `build` also runs it before producing `apps/web/dist`. Preview requires a build and is for local verification.
 
-To target only the web app: `npm run build --workspace=@dayfold/web`. You can also run its scripts from `apps/web`. Install dependencies from the root and commit only the root lockfile. The web build is static. Sign-in and account settings require the API. Run `npm run lint` and `npm run format:check` for backend changes. Use `npm run format` to apply the API formatting rules.
+To target only the web app: `npm run build --workspace=@dayfold/web`. You can also run its scripts from `apps/web`. Install dependencies from the root and commit only the root lockfile. The web build is static. Sign-in, settings and planner data require the API. Run `npm run lint` and `npm run format:check` for backend changes. Use `npm run format` to apply the API formatting rules.
 
 ## Layout
 
 - `apps/web`: independently buildable React/Vite application.
 - `apps/web/src/app`: application shell, navigation and state orchestration.
-- `apps/web/src/features`: domain screens and shared entry editor.
+- `apps/web/src/features`: domain screens, API clients and editors.
 - `apps/web/src/shared`: planner model, context and reusable UI.
 - `apps/web/src/styles` and `assets`: existing design and mascot.
 - `apps/api`: NestJS API, Prisma schema and migrations, and API tests.
@@ -30,9 +30,11 @@ To target only the web app: `npm run build --workspace=@dayfold/web`. You can al
 
 ## API development
 
+If your local database and environment files are already set up, run `npm run db:deploy` and `npm run dev:all` from the repository root.
+
 1. Copy `apps/api/.env.example` to `apps/api/.env`. Generate a secret with `openssl rand -hex 32` and use it as `BETTER_AUTH_SECRET`.
 2. Set `DAYFOLD_DB_PASSWORD` in your shell or in the root `.env` for Compose. Use the same password, URL-encoded if necessary, in the API's `DATABASE_URL`.
-3. Start PostgreSQL with `docker compose up -d --wait postgres`, then run `npm run db:migrate`.
+3. Start PostgreSQL with `docker compose up -d --wait postgres`, then run `npm run db:deploy`. Use `npm run db:migrate` when developing a schema change.
 4. Run `npm run dev:api` or `npm run dev:all`. The default API port is 3000 and Swagger is at `/api/v1/docs` in development.
 
 `npm run dev:web` is an alias for the web development server. `npm run check` and `npm run build` run both workspaces. `npm run db:generate` regenerates the Prisma client and `npm run db:deploy` applies committed migrations.
@@ -52,6 +54,6 @@ The development web app defaults to the API at `http://localhost:3000`. Set `VIT
 
 Serve application routes through `index.html` with the static assets at the site root. When hosting the API and web on one origin, route `/api/v1/*` to Nest before applying the SPA fallback. See the Stage 3A guide for hosting and browser test setup.
 
-PostgreSQL stores the account, preferences, workspace and onboarding state. Planner sections remain read-only until their APIs are integrated. The app leaves any existing `dayfold-planner-v2` payload in its original browser profile and origin.
+PostgreSQL stores account settings, Tasks, Calendar events, commitments, habits, routines and completion records. Today reads those domains according to workspace visibility. Groceries, Fitness, Notebook and Money are unavailable in this release. Self-care includes routines, and product inventory remains unavailable. The app leaves any existing `dayfold-planner-v2` payload in its original browser profile and origin.
 
-See [Product](docs/PRODUCT.md), [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Stage 2](docs/STAGE-2.md) and [Stage 3A](docs/STAGE-3A.md).
+See [Product](docs/PRODUCT.md), [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Stage 2](docs/STAGE-2.md) [Stage 3A](docs/STAGE-3A.md) and [Stage 3B](docs/STAGE-3B.md).

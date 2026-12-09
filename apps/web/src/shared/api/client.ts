@@ -12,14 +12,14 @@ export class ApiError extends Error {
   }
 }
 
-type ApiOptions = {
-  method?: 'GET' | 'POST' | 'PATCH' | 'PUT'
+export type ApiOptions = {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   body?: unknown
   accountId?: string
   signal?: AbortSignal
 }
 
-export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
+async function request(path: string, options: ApiOptions): Promise<Response> {
   const headers = new Headers({ Accept: 'application/json' })
   if (options.body !== undefined) headers.set('Content-Type', 'application/json')
   if (options.accountId) headers.set('X-Dayfold-Account', options.accountId)
@@ -40,6 +40,17 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   const requestId = response.headers.get('X-Request-Id')
   if (!response.ok)
     throw new ApiError(response.status, requestId, response.headers.get('Retry-After'))
+  return response
+}
+
+export async function apiVoid(path: string, options: ApiOptions): Promise<void> {
+  await request(path, options)
+}
+
+export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  const response = await request(path, options)
+  if (response.status === 204) throw new ApiError(502, response.headers.get('X-Request-Id'))
+  const requestId = response.headers.get('X-Request-Id')
   try {
     return await response.json()
   } catch (error) {

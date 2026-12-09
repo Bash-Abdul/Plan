@@ -1,35 +1,12 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { Database } from '../database/database.service.js'
-import type { ModuleId } from '../generated/prisma/enums.js'
+import { UsersRepository } from './users.repository.js'
 import type { ReplaceModules, UpdatePreferences } from './workspace.dto.js'
 import { DEFAULT_PREFERENCES, MODULE_IDS } from './workspace.types.js'
 import type {
-  ModuleIdentifier,
   Preferences,
   WorkspaceConfiguration,
   WorkspaceModuleSetting,
 } from './workspace.types.js'
-
-const PREFERENCE_FIELDS = {
-  timezone: true,
-  locale: true,
-  currency: true,
-  theme: true,
-  firstDayOfWeek: true,
-  onboardingCompletedAt: true,
-} as const
-
-function databaseModuleId(id: ModuleIdentifier): ModuleId {
-  return id === 'self-care' ? 'self_care' : id
-}
-
-function serializePreferences(
-  row: Omit<Preferences, 'onboardingCompletedAt'> & {
-    onboardingCompletedAt: Date | null
-  },
-): Preferences {
-  return { ...row, onboardingCompletedAt: row.onboardingCompletedAt?.toISOString() ?? null }
-}
 
 function canonicalTimezone(value: string): string {
   if (!/^[+-]/.test(value)) {
@@ -61,14 +38,10 @@ function normalizeLabel(value?: string | null): string | null {
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly repository: UsersRepository) {}
 
   async getPreferences(userId: string): Promise<Preferences> {
-    const row = await this.db.client.userPreference.findUnique({
-      where: { userId },
-      select: PREFERENCE_FIELDS,
-    })
-    return row ? serializePreferences(row) : { ...DEFAULT_PREFERENCES }
+    return (await this.repository.preferences(userId)) ?? { ...DEFAULT_PREFERENCES }
   }
 
   async updatePreferences(userId: string, input: UpdatePreferences): Promise<Preferences> {
@@ -80,59 +53,23 @@ export class UsersService {
       ...(timezone === undefined ? {} : { timezone: canonicalTimezone(timezone) }),
       ...(locale === undefined ? {} : { locale: canonicalLocale(locale) }),
     }
-    const row = await this.db.client.userPreference.upsert({
-      where: { userId },
-      create: { userId, ...DEFAULT_PREFERENCES, ...settings },
-      update: settings,
-      select: PREFERENCE_FIELDS,
-    })
-    return serializePreferences(row)
+    return this.repository.savePreferences(userId, settings)
   }
 
-  async completeOnboarding(userId: string): Promise<Preferences> {
-    const client = this.db.client
-    const row = await client.$transaction(async (transaction) => {
-      await transaction.userPreference.createMany({
-        data: { userId, ...DEFAULT_PREFERENCES },
-        skipDuplicates: true,
-      })
-      await transaction.userPreference.updateMany({
-        where: { userId, onboardingCompletedAt: null },
-        data: { onboardingCompletedAt: new Date() },
-      })
-      // The same module lock order as replacement avoids conflicting row acquisition.
-      await transaction.workspaceModule.createMany({
-        data: MODULE_IDS.map((id, position) => ({
-          userId,
-          moduleId: databaseModuleId(id),
-          position,
-        })),
-        skipDuplicates: true,
-      })
-      return transaction.userPreference.findUniqueOrThrow({
-        where: { userId },
-        select: PREFERENCE_FIELDS,
-      })
+  completeOnboarding(userId: string): Promise<Preferences> {
+    return this.repository.atomically(async () => {
+      const preferences = await this.repository.finishOnboarding(userId, new Date())
+      await this.repository.addMissingModules(userId)
+      return preferences
     })
-    return serializePreferences(row)
   }
 
   async getModules(userId: string): Promise<WorkspaceConfiguration> {
-    const rows = await this.db.client.workspaceModule.findMany({
-      where: { userId },
-      orderBy: { position: 'asc' },
-      select: { moduleId: true, enabled: true, displayLabel: true },
-    })
-    if (!rows.length) {
-      return {
-        modules: MODULE_IDS.map((moduleId) => ({ moduleId, enabled: true, displayLabel: null })),
-      }
-    }
+    const modules = await this.repository.modules(userId)
     return {
-      modules: rows.map((row) => ({
-        ...row,
-        moduleId: row.moduleId === 'self_care' ? 'self-care' : row.moduleId,
-      })),
+      modules: modules.length
+        ? modules
+        : MODULE_IDS.map((moduleId) => ({ moduleId, enabled: true, displayLabel: null })),
     }
   }
 
@@ -152,21 +89,7 @@ export class UsersService {
         displayLabel: normalizeLabel(displayLabel),
       }),
     )
-    const writes = settings.map((settings, position) => ({ ...settings, position }))
-    writes.sort(
-      (left, right) => MODULE_IDS.indexOf(left.moduleId) - MODULE_IDS.indexOf(right.moduleId),
-    )
-    const client = this.db.client
-    await client.$transaction(
-      writes.map(({ moduleId: id, ...data }) => {
-        const moduleId = databaseModuleId(id)
-        return client.workspaceModule.upsert({
-          where: { userId_moduleId: { userId, moduleId } },
-          create: { userId, moduleId, ...data },
-          update: data,
-        })
-      }),
-    )
+    await this.repository.atomically(() => this.repository.replaceModules(userId, settings))
     return { modules: settings }
   }
 }

@@ -15,6 +15,17 @@ export const MODULES = {
 } as const
 
 export type ModuleId = keyof typeof MODULES
+const AVAILABLE_MODULES: ReadonlySet<ModuleId> = new Set([
+  'tasks',
+  'calendar',
+  'self-care',
+  'rules',
+])
+
+export function isModuleAvailable(moduleId: ModuleId): boolean {
+  return AVAILABLE_MODULES.has(moduleId)
+}
+
 export type Theme = 'system' | 'light' | 'dark'
 
 export interface Preferences {
@@ -73,37 +84,37 @@ export function useSavePreferences(accountId: string) {
   })
 }
 
-export function useSaveModules(accountId: string, completeOnboarding = false) {
+export function useSaveModules(accountId: string) {
   const client = useQueryClient()
   return useMutation({
     mutationKey: modulesKey(accountId),
-    mutationFn: async (modules: ModuleSetting[]) => {
-      const configuration = await api<WorkspaceModules>('/users/me/modules', {
+    mutationFn: (modules: ModuleSetting[]) =>
+      api<WorkspaceModules>('/users/me/modules', {
         method: 'PUT',
         accountId,
         body: { modules },
-      })
-      if (completeOnboarding) {
-        const preferences = await api<Preferences>('/users/me/onboarding', {
-          method: 'PUT',
-          accountId,
-        })
-        return { ...configuration, preferences }
-      }
-      return configuration
-    },
-    onSuccess: async (result) => {
-      const moduleQuery = { queryKey: modulesKey(accountId), exact: true }
-      const preferenceQuery = { queryKey: preferencesKey(accountId), exact: true }
-      await client.cancelQueries(moduleQuery)
-      if ('preferences' in result) await client.cancelQueries(preferenceQuery)
+      }),
+    onSuccess: async (configuration) => {
+      const queryKey = modulesKey(accountId)
+      await client.cancelQueries({ queryKey, exact: true })
       if (client.getQueryData<Account | null>(sessionKey)?.id !== accountId) return
-      client.setQueryData(moduleQuery.queryKey, { modules: result.modules })
-      if ('preferences' in result) {
-        client.setQueryData(preferenceQuery.queryKey, result.preferences)
-        void client.invalidateQueries(preferenceQuery)
-      }
-      void client.invalidateQueries(moduleQuery)
+      client.setQueryData(queryKey, configuration)
+      void client.invalidateQueries({ queryKey, exact: true })
+    },
+  })
+}
+
+export function useCompleteOnboarding(accountId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: ['account', accountId, 'complete-onboarding'],
+    mutationFn: () => api<Preferences>('/users/me/onboarding', { method: 'PUT', accountId }),
+    onSuccess: async (preferences) => {
+      const queryKey = preferencesKey(accountId)
+      await client.cancelQueries({ queryKey, exact: true })
+      if (client.getQueryData<Account | null>(sessionKey)?.id !== accountId) return
+      client.setQueryData(queryKey, preferences)
+      void client.invalidateQueries({ queryKey, exact: true })
     },
   })
 }

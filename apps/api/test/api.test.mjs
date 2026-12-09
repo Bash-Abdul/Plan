@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals'
+import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { createApp } from '../dist/app.js'
@@ -503,6 +504,532 @@ test('uses the socket peer for authentication rate limits even when headers are 
       .send({ currentPassword: 'current-test-password', newPassword: 'different-test-password' })
     expect(response.status).toBe(attempt < 3 ? 401 : 429)
   }
+})
+
+test('tasks persist owned categories, scheduling, deadlines, checklist and completion', async () => {
+  const owner = { Cookie: a.cookie, Origin: origin }
+  const other = { Cookie: b.cookie, Origin: origin }
+  const base = '/api/v1/tasks'
+  const category = (
+    await http
+      .post(base + '/categories')
+      .set(owner)
+      .send({ name: ' Home ' })
+      .expect(201)
+  ).body
+  await http
+    .post(base + '/categories')
+    .set(owner)
+    .send({ name: 'home' })
+    .expect(409)
+  await http.post(base).set(other).send({ title: 'Other', categoryId: category.id }).expect(404)
+  await http.post(base).set(owner).send({ title: 'Bad date', deadline: '2026-02-31' }).expect(400)
+  const body = {
+    title: 'Plan a trip',
+    scheduledDate: '2026-12-01',
+    deadline: '2026-11-30',
+    scheduledTime: '09:30',
+    categoryId: category.id,
+    priority: 'high',
+  }
+  const created = (await http.post(base).set(owner).send(body).expect(201)).body
+  const path = base + '/' + created.id
+  await http.get(path).set(other).expect(404)
+  await http.get(base).set(other).expect(200, { items: [], nextOffset: null })
+  const checklist = (
+    await http
+      .post(path + '/subtasks')
+      .set(owner)
+      .send({ title: 'Buy tickets' })
+      .expect(201)
+  ).body
+  await http
+    .put(path + '/subtasks/' + checklist.id + '/completion')
+    .set(other)
+    .send({ completed: true })
+    .expect(404)
+  await http
+    .put(path + '/subtasks/' + checklist.id + '/completion')
+    .set(owner)
+    .send({ completed: true })
+    .expect(200)
+  const carry = await http
+    .patch(path + '/schedule')
+    .set(owner)
+    .send({ date: '2026-12-09' })
+    .expect(200)
+  expect(carry.body).toMatchObject({
+    id: created.id,
+    scheduledDate: '2026-12-09',
+    deadline: body.deadline,
+  })
+  expect(carry.body.subtasks[0].completedAt).toEqual(expect.any(String))
+  const list = await http
+    .get(base)
+    .set(owner)
+    .query({ from: '2026-12-09', to: '2026-12-10', categoryId: category.id })
+    .expect(200)
+  expect(list.body.items.map((task) => task.id)).toEqual([created.id])
+  const done = await http
+    .put(path + '/completion')
+    .set(owner)
+    .send({ completed: true })
+    .expect(200)
+  await http
+    .put(path + '/completion')
+    .set(owner)
+    .send({ completed: true })
+    .expect(200, done.body)
+  await http
+    .patch(path + '/schedule')
+    .set(owner)
+    .send({ date: '2026-12-10' })
+    .expect(409)
+  const reopened = await http
+    .put(path + '/completion')
+    .set(owner)
+    .send({ completed: false })
+    .expect(200)
+  expect(reopened.body.completedAt).toBeNull()
+  await http
+    .put(path)
+    .set(owner)
+    .send({ ...body, title: 'Trip planned' })
+    .expect(200)
+  await http
+    .delete(base + '/categories/' + category.id)
+    .set(owner)
+    .expect(204)
+  expect((await http.get(path).set(owner).expect(200)).body.category).toBeNull()
+  await http.delete(path).set(owner).expect(204)
+  await http.get(path).set(owner).expect(404)
+})
+
+test('calendar keeps all-day dates and timed instants distinct and projects owned tasks', async () => {
+  const owner = { Cookie: a.cookie, Origin: origin }
+  const other = { Cookie: b.cookie, Origin: origin }
+  const base = '/api/v1/calendar'
+  const { body: original } = await http
+    .get(me + '/modules')
+    .set(owner)
+    .expect(200)
+  const enableTasks = (enabled) => ({
+    modules: original.modules.map((module) =>
+      module.moduleId === 'tasks' ? { ...module, enabled } : module,
+    ),
+  })
+  await http
+    .put(me + '/modules')
+    .set(owner)
+    .send(enableTasks(true))
+    .expect(200)
+  const range = { from: '2026-03-29', to: '2026-03-30' }
+  const allDay = (
+    await http
+      .post(base + '/events')
+      .set(owner)
+      .send({
+        title: 'Weekend away',
+        allDay: true,
+        startsOn: '2026-03-28',
+        endsOn: '2026-03-30',
+      })
+      .expect(201)
+  ).body
+  const timed = {
+    title: 'Breakfast',
+    allDay: false,
+    localStart: '2026-03-29T09:00',
+    localEnd: '2026-03-29T10:00',
+    timezone: 'Europe/London',
+  }
+  const event = (
+    await http
+      .post(base + '/events')
+      .set(owner)
+      .send(timed)
+      .expect(201)
+  ).body
+  expect(event.startsAt).toBe('2026-03-29T08:00:00.000Z')
+  await http
+    .post(base + '/events')
+    .set(owner)
+    .send({ ...timed, localStart: '2026-03-29T01:30' })
+    .expect(400)
+  await http
+    .post(base + '/events')
+    .set(owner)
+    .send({ ...timed, localStart: '2026-10-25T01:30', localEnd: '2026-10-25T03:00' })
+    .expect(400)
+  const task = (
+    await http
+      .post('/api/v1/tasks')
+      .set(owner)
+      .send({
+        title: 'Bring keys',
+        scheduledDate: '2026-03-29',
+      })
+      .expect(201)
+  ).body
+  const response = await http.get(base).set(owner).query(range).expect(200)
+  expect(response.body.events).toHaveLength(2)
+  expect(response.body.tasks.map((row) => row.id)).toEqual([task.id])
+  await http
+    .put(me + '/modules')
+    .set(owner)
+    .send(enableTasks(false))
+    .expect(200)
+  expect((await http.get(base).set(owner).query(range).expect(200)).body.tasks).toEqual([])
+  await http
+    .get('/api/v1/tasks/' + task.id)
+    .set(owner)
+    .expect(200)
+  await http
+    .put(me + '/modules')
+    .set(owner)
+    .send(original)
+    .expect(200)
+  await http
+    .patch(me + '/preferences')
+    .set(owner)
+    .send({ timezone: 'America/Los_Angeles' })
+    .expect(200)
+  const afterZone = await http
+    .get(base + '/events/' + allDay.id)
+    .set(owner)
+    .expect(200)
+  expect(afterZone.body).toMatchObject({
+    startsOn: '2026-03-28',
+    endsOn: '2026-03-30',
+    displayStart: '2026-03-28',
+  })
+  await http
+    .get(base + '/events/' + event.id)
+    .set(other)
+    .expect(404)
+  await http
+    .get(base)
+    .set(other)
+    .query(range)
+    .expect(200, { events: [], tasks: [], truncated: false })
+  await http
+    .put(base + '/events/' + event.id)
+    .set(owner)
+    .send({ ...timed, title: 'Brunch' })
+    .expect(200)
+  await http
+    .delete(base + '/events/' + event.id)
+    .set(owner)
+    .expect(204)
+  await http
+    .delete(base + '/events/' + allDay.id)
+    .set(owner)
+    .expect(204)
+  await http
+    .delete('/api/v1/tasks/' + task.id)
+    .set(owner)
+    .expect(204)
+  await http
+    .patch(me + '/preferences')
+    .set(owner)
+    .send({ timezone: 'Europe/London' })
+    .expect(200)
+})
+
+test('bounds recurring tasks and preserves historical occurrence state when a series changes', async () => {
+  const headers = { Cookie: a.cookie, Origin: origin }
+  const path = '/api/v1/tasks'
+  const { body: task } = await http
+    .post(path)
+    .set(headers)
+    .send({
+      title: 'Month-end review',
+      priority: 'none',
+      scheduledDate: '2025-01-31',
+      repeat: { frequency: 'monthly' },
+    })
+    .expect(201)
+  const target = path + '/' + task.id
+  const range = '?from=2025-01-31&to=2025-04-01'
+  const dates = (body) =>
+    body.items.filter((row) => row.id === task.id).map((row) => row.occurrenceDate)
+  assert.deepEqual(
+    dates(
+      (
+        await http
+          .get(path + range)
+          .set(headers)
+          .expect(200)
+      ).body,
+    ),
+    ['2025-01-31', '2025-03-31'],
+  )
+  await http
+    .put(target + '/occurrences/2025-02-28')
+    .set(headers)
+    .send({ state: 'completed' })
+    .expect(404)
+  await http
+    .put(target + '/occurrences/2025-01-31')
+    .set(headers)
+    .send({ state: 'completed' })
+    .expect(204)
+  await http
+    .put(target + '/occurrences/2025-03-31')
+    .set(headers)
+    .send({ state: 'skipped' })
+    .expect(204)
+  await http
+    .put(target + '/occurrences/2025-03-31')
+    .set(headers)
+    .send({ state: 'open' })
+    .expect(204)
+  await http
+    .put(target + '/occurrences/2025-01-31')
+    .set({ Cookie: b.cookie, Origin: origin })
+    .send({ state: 'open' })
+    .expect(404)
+  await http
+    .put(target)
+    .set(headers)
+    .send({
+      title: 'Month-end review',
+      priority: 'none',
+      scheduledDate: '2025-01-31',
+      repeat: { frequency: 'daily' },
+    })
+    .expect(200)
+  await http.delete(target).set(headers).expect(204)
+  const { body } = await http
+    .get(path + range)
+    .set(headers)
+    .expect(200)
+  assert.deepEqual(dates(body), ['2025-01-31', '2025-03-31'])
+  assert.deepEqual(
+    body.items.filter((row) => row.id === task.id).map((row) => row.occurrenceState),
+    ['completed', 'open'],
+  )
+})
+
+test('routine edits preserve stable step completion and invalid replacements roll back', async () => {
+  const headers = { Cookie: a.cookie, Origin: origin }
+  const path = '/api/v1/rules'
+  const startDate = '2025-01-01'
+  const date = '2025-01-02'
+  const payload = {
+    kind: 'routine',
+    title: 'Early start',
+    startDate,
+    repeat: { frequency: 'daily' },
+  }
+  const { body: rule } = await http
+    .post(path)
+    .set(headers)
+    .send({
+      ...payload,
+      steps: [{ label: 'Stretch' }, { label: 'Make tea' }],
+    })
+    .expect(201)
+  const [stretch, tea] = rule.steps
+  const target = path + '/' + rule.id
+  const completion = target + '/occurrences/' + date + '/steps/' + stretch.id
+  await http.put(completion).set(headers).send({ completed: true }).expect(204)
+  await http
+    .put(completion)
+    .set({ Cookie: b.cookie, Origin: origin })
+    .send({ completed: false })
+    .expect(404)
+  await http
+    .put(target)
+    .set(headers)
+    .send({
+      ...payload,
+      title: 'This update must roll back',
+      steps: [
+        { id: stretch.id, label: 'Changed label' },
+        { id: stretch.id, label: 'Duplicate' },
+      ],
+    })
+    .expect(400)
+  const { body: unchanged } = await http.get(target).set(headers).expect(200)
+  assert.equal(unchanged.title, payload.title)
+  assert.deepEqual(
+    unchanged.steps.map((step) => step.label),
+    ['Stretch', 'Make tea'],
+  )
+  await http
+    .put(target)
+    .set(headers)
+    .send({
+      ...payload,
+      steps: [
+        { id: tea.id, label: 'Make tea' },
+        { id: stretch.id, label: 'Stretch' },
+      ],
+    })
+    .expect(200)
+  const range = '?section=self-care&from=2025-01-02&to=2025-01-03'
+  const { body } = await http
+    .get(path + range)
+    .set(headers)
+    .expect(200)
+  const occurrence = body.occurrences.find((entry) => entry.id === rule.id)
+  assert.deepEqual(
+    occurrence.steps.map(({ id, completed }) => [id, completed]),
+    [
+      [tea.id, false],
+      [stretch.id, true],
+    ],
+  )
+  await http
+    .put(target)
+    .set(headers)
+    .send({
+      ...payload,
+      steps: [{ id: tea.id, label: 'Make tea' }],
+    })
+    .expect(200)
+  const historical = (
+    await http
+      .get(path + range)
+      .set(headers)
+      .expect(200)
+  ).body.occurrences.find((entry) => entry.id === rule.id)
+  assert.equal(historical.steps.find((step) => step.id === stretch.id).completed, true)
+})
+
+test('Today combines enabled account records and preserves them when modules are hidden', async () => {
+  const owner = { Cookie: a.cookie, Origin: origin }
+  const other = { Cookie: b.cookie, Origin: origin }
+  const date = '2024-08-12'
+  const path = '/api/v1/today?date=' + date
+  await http.get(path).expect(401)
+  await http.get('/api/v1/today?date=2024-02-30').set(owner).expect(400)
+  const { body: prior } = await http
+    .get(me + '/modules')
+    .set(owner)
+    .expect(200)
+  const enabled = ['tasks', 'calendar', 'self-care', 'rules']
+  await http
+    .put(me + '/modules')
+    .set(owner)
+    .send({
+      modules: prior.modules.map((module) => ({
+        ...module,
+        enabled: enabled.includes(module.moduleId),
+      })),
+    })
+    .expect(200)
+  const { body: task } = await http
+    .post('/api/v1/tasks')
+    .set(owner)
+    .send({ title: 'Send the plan', scheduledDate: date, deadline: '2024-08-13' })
+    .expect(201)
+  await http
+    .put('/api/v1/tasks/' + task.id + '/completion')
+    .set(owner)
+    .send({ completed: true })
+    .expect(200)
+  const { body: event } = await http
+    .post('/api/v1/calendar/events')
+    .set(owner)
+    .send({ title: 'Catch up', allDay: true, startsOn: date, endsOn: '2024-08-13' })
+    .expect(201)
+  const { body: upcoming } = await http
+    .post('/api/v1/calendar/events')
+    .set(owner)
+    .send({ title: 'Pick up flowers', allDay: true, startsOn: '2024-08-19', endsOn: '2024-08-20' })
+    .expect(201)
+  const { body: habit } = await http
+    .post('/api/v1/rules')
+    .set(owner)
+    .send({
+      kind: 'habit',
+      title: 'Journal',
+      startDate: date,
+      repeat: { frequency: 'weekly', weekdays: [1, 3], until: '2024-08-14' },
+    })
+    .expect(201)
+  const habitsRange = '?section=rules&from=2024-08-12&to=2024-08-19'
+  const { body: habits } = await http
+    .get('/api/v1/rules' + habitsRange)
+    .set(owner)
+    .expect(200)
+  expect(
+    habits.occurrences.filter((entry) => entry.id === habit.id).map((entry) => entry.date),
+  ).toEqual([date, '2024-08-14'])
+  const { body: result } = await http.get(path).set(owner).expect(200)
+  expect(result.tasks.map((row) => row.id)).toEqual([task.id])
+  expect(result.events.map((row) => row.id)).toEqual([event.id])
+  expect(result.upcoming.map((row) => row.id)).toEqual([upcoming.id])
+  expect(result.habits.map((row) => row.id)).toEqual([habit.id])
+  expect(result.progress.tasks).toEqual({ completed: 1, total: 1 })
+  expect((await http.get(path).set(other).expect(200)).body.tasks).toEqual([])
+  await http
+    .put(me + '/modules')
+    .set(owner)
+    .send({
+      modules: prior.modules.map((module) => ({ ...module, enabled: false })),
+    })
+    .expect(200)
+  const { body: hidden } = await http.get(path).set(owner).expect(200)
+  expect(hidden).toMatchObject({
+    enabled: [],
+    tasks: [],
+    events: [],
+    upcoming: [],
+    habits: [],
+    routines: [],
+    progress: {},
+  })
+  await http
+    .get('/api/v1/tasks/' + task.id)
+    .set(owner)
+    .expect(200)
+  await http
+    .get('/api/v1/calendar/events/' + event.id)
+    .set(owner)
+    .expect(200)
+  await http
+    .get('/api/v1/rules/' + habit.id)
+    .set(owner)
+    .expect(200)
+  await http
+    .put(me + '/modules')
+    .set(owner)
+    .send(prior)
+    .expect(200)
+})
+
+test('recurring timed events keep local start times through a daylight-saving gap', async () => {
+  const headers = { Cookie: a.cookie, Origin: origin }
+  const target = '/api/v1/calendar/events'
+  const { body: event } = await http
+    .post(target)
+    .set(headers)
+    .send({
+      title: 'Early walk',
+      allDay: false,
+      timezone: 'Europe/London',
+      localStart: '2026-03-28T01:30',
+      localEnd: '2026-03-28T02:30',
+      repeat: { frequency: 'daily', until: '2026-03-30' },
+    })
+    .expect(201)
+  const { body } = await http
+    .get('/api/v1/calendar?from=2026-03-28&to=2026-03-31')
+    .set(headers)
+    .expect(200)
+  expect(body.events.filter((row) => row.id === event.id).map((row) => row.startsAt)).toEqual([
+    '2026-03-28T01:30:00.000Z',
+    '2026-03-29T01:30:00.000Z',
+    '2026-03-30T00:30:00.000Z',
+  ])
+  await http
+    .put(target + '/' + event.id + '/occurrences/2026-03-29')
+    .set(headers)
+    .send({ state: 'completed' })
+    .expect(204)
 })
 
 test('allows a native bearer-only logout and invalidates that session', async () => {

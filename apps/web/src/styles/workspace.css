@@ -431,3 +431,25 @@ button:disabled {
     height: 32px;
   }
 }
+
+.planner-filters {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.repeat-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-block: 5px;
+}
+
+.routine-step-input {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.routine-step-input input {
+  min-width: 0;
+  flex: 1;
+}

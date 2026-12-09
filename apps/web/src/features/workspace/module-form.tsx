@@ -3,28 +3,29 @@ import type { FormEvent } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { ErrorNotice } from '../../app/feedback'
 import { ModulePicker } from './module-picker'
-import { MODULES, useSaveModules } from './workspace-api'
+import { isModuleAvailable, MODULES, useSaveModules } from './workspace-api'
 import type { ModuleSetting } from './workspace-api'
 
 export function ModuleForm({
   accountId,
   initial,
-  onboarding = false,
+  onContinue,
 }: {
   accountId: string
   initial: ModuleSetting[]
-  onboarding?: boolean
+  onContinue?: () => void
 }) {
   const [edits, setEdits] = useState<ModuleSetting[] | null>(null)
-  const draft = edits ?? initial
-  const save = useSaveModules(accountId, onboarding)
+  const available = initial.filter(({ moduleId }) => isModuleAvailable(moduleId))
+  const draft = edits ?? available
+  const save = useSaveModules(accountId)
   const submitting = useRef(false)
   const [saved, setSaved] = useState(false)
 
   function edit(index: number, patch: Partial<ModuleSetting>): void {
     setSaved(false)
     setEdits((items) =>
-      (items ?? initial).map((setting, position) =>
+      (items ?? available).map((setting, position) =>
         position === index ? { ...setting, ...patch } : setting,
       ),
     )
@@ -33,7 +34,7 @@ export function ModuleForm({
   function move(index: number, direction: -1 | 1): void {
     setSaved(false)
     setEdits((items) => {
-      const next = (items ?? initial).slice()
+      const next = (items ?? available).slice()
       const destination = index + direction
       if (destination < 0 || destination >= next.length) return items
       const [item] = next.splice(index, 1)
@@ -48,14 +49,18 @@ export function ModuleForm({
     submitting.current = true
     setSaved(false)
     try {
-      await save.mutateAsync(
-        draft.map((item) => ({
-          ...item,
-          displayLabel: item.displayLabel?.trim() || null,
-        })),
+      const updated = draft.map((item) => ({
+        ...item,
+        displayLabel: item.displayLabel?.trim() || null,
+      }))
+      // The API replaces the complete configuration, including hidden preferences.
+      const modules = initial.map((item) =>
+        isModuleAvailable(item.moduleId) ? (updated.shift() ?? item) : item,
       )
+      await save.mutateAsync(modules)
       setEdits(null)
-      setSaved(true)
+      if (onContinue) onContinue()
+      else setSaved(true)
     } catch {
       // Leave the draft available for correction or retry.
     } finally {
@@ -70,7 +75,7 @@ export function ModuleForm({
         const label = MODULES[module.moduleId]
         return (
           <li key={module.moduleId} className="module-setting">
-            {onboarding ? (
+            {onContinue ? (
               <span className="module-check">{label}</span>
             ) : (
               <label className="module-check">
@@ -120,7 +125,7 @@ export function ModuleForm({
     <form onSubmit={(event) => void submit(event)} className="form">
       <fieldset className="form" disabled={save.isPending}>
         <legend className="visually-hidden">Optional modules</legend>
-        {onboarding ? (
+        {onContinue ? (
           <>
             <ModulePicker modules={draft} toggle={(index, enabled) => edit(index, { enabled })} />
             <details className="onboarding-customize">

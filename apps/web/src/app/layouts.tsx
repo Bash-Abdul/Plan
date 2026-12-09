@@ -4,7 +4,12 @@ import { LogOut } from 'lucide-react'
 import { Link, Navigate, Outlet, useLocation, useNavigation, useOutletContext } from 'react-router'
 import { discardOtherAccounts, useAuthAction, useSession } from '../features/auth/session'
 import type { Account } from '../features/auth/session'
-import { MODULES, useModules, usePreferences } from '../features/workspace/workspace-api'
+import {
+  isModuleAvailable,
+  MODULES,
+  useModules,
+  usePreferences,
+} from '../features/workspace/workspace-api'
 import type { ModuleId, ModuleSetting, Theme } from '../features/workspace/workspace-api'
 import { WorkspaceContext, useWorkspace } from '../features/workspace/workspace-context'
 import { ErrorNotice, Loading, RequestFailure } from './feedback'
@@ -206,9 +211,10 @@ export function SignOut() {
 export function WorkspaceLayout() {
   const { account } = useWorkspace()
   const modules = useModules(account.id)
+  const available = modules.data?.modules.filter(({ moduleId }) => isModuleAvailable(moduleId))
   return (
     <>
-      <WorkspaceHeader brand={<Brand />} modules={modules.data?.modules ?? []} />
+      <WorkspaceHeader brand={<Brand />} modules={available ?? []} />
       <main id="main" tabIndex={-1}>
         {modules.isPending ? (
           <Loading label="Loading your workspace…" />
@@ -231,6 +237,16 @@ export function WorkspaceLayout() {
 
 export function ModuleGate({ moduleId }: { moduleId: ModuleId }) {
   const modules = useOutletContext<ModuleSetting[]>()
+  if (!isModuleAvailable(moduleId)) {
+    return (
+      <section className="card stack">
+        <h1>{MODULES[moduleId]} is not available yet</h1>
+        <Link to="/today" className="pill primary">
+          Back to Today
+        </Link>
+      </section>
+    )
+  }
   if (!modules.some((module) => module.moduleId === moduleId && module.enabled)) {
     return (
       <section className="card stack">

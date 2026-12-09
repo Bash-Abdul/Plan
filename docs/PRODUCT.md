@@ -16,14 +16,16 @@ Dayfold is a calm, all-in-one personal planner for organising daily life, respon
 | Money | Month/week income, spending, paid/unpaid recurring bills, budget and category breakdown |
 | Rules | Personal commitments and habits |
 
-The Stage 3A browser app provides sign-in, registration, onboarding, workspace and preference settings, and a profile summary. The planner sections retain their layouts as read-only previews. Planner records and editing return as each domain gains a persistent API. Today will aggregate those records without duplicating them.
+The browser app provides sign-in, registration, onboarding, workspace and preference settings, and a profile summary. Stage 3B makes Tasks, Calendar, commitments, habits and routines editable and persistent. Today shows live schedules, progress, upcoming events and unfinished tasks. Tasks, Calendar, Self-care and Rules are the modules currently available to enable. Groceries, Fitness, Notebook and Money are hidden from module selection, navigation and search until their features are ready. Self-care product inventory remains unavailable. Today trackers and reminder delivery are unavailable.
+
+A task's scheduled date says when to work on it. Its deadline says when it is due. Moving an unfinished task to today keeps its deadline and history. All-day events keep their calendar dates. Timed repeating events follow the event's scheduling timezone. Schedule edits and series retirement take effect tomorrow. Past completion records keep their original dates.
 
 Existing browser-local planner payloads remain available for separately authorised recovery. The app does not read or migrate them as part of signing in.
 
 ## Personalised workspaces
 
-Today is permanent. Tasks, Calendar, Groceries, Self-care, Fitness, Notebook, Money and Rules are optional modules. Users will be able to choose modules during onboarding, enable or disable them later, reorder navigation and give modules custom display names. Categories, routines and trackers remain configurable within their respective domains.
+Today is permanent. Tasks, Calendar, Groceries, Self-care, Fitness, Notebook, Money and Rules are optional modules. Users can choose modules during onboarding, enable or disable them later, reorder navigation and give modules custom display names. Categories, routines and trackers remain configurable within their respective domains.
 
 Disabling a module hides it from navigation and excludes its records from visible Today schedules, reminders, summaries and completion calculations. Its schedules, recurrence rules and completion history remain intact. Re-enabling it restores access to those records and their history. For future reminder delivery, the proposed policy is to suppress notifications while the source module is disabled and resume future eligible reminders when it is enabled, without replaying suppressed alerts. Historical progress views retain their source records and apply current visibility when deriving Today totals. Confirm notification behaviour and historical reporting UX before implementing them.
 
-Stage 3A provides onboarding and workspace settings, applies the saved order and labels to navigation, and handles direct links to disabled modules. Today hides disabled module summaries in its preview. Real schedule, reminder and completion aggregation will follow domain integration.
+Onboarding saves module choices before offering a skippable mascot-led tour. The tour introduces Today and the enabled modules with examples. Existing accounts can replay it from Workspace Settings. Onboarding and workspace settings apply the saved order and labels to navigation and handle direct links to disabled modules. Today excludes disabled sources from its schedules, summaries and progress calculations.

@@ -1,8 +1,8 @@
-import { createBrowserRouter, Navigate, useOutletContext } from 'react-router'
+import { createBrowserRouter, Navigate } from 'react-router'
 import type { RouteObject } from 'react-router'
 import type { ComponentType } from 'react'
 import { LoginPage, RegisterPage } from '../features/auth/auth-page'
-import type { ModuleId, ModuleSetting } from '../features/workspace/workspace-api'
+import type { ModuleId } from '../features/workspace/workspace-api'
 import { domainPreview } from '../shared/planner/preview'
 import { NotFound, RouteFailure } from './feedback'
 import {
@@ -89,29 +89,15 @@ export const router = createBrowserRouter([
                 children: [
                   {
                     path: 'today',
-                    ...lazyContent(async () => {
-                      const { Today } = await import('../features/today/Today')
-                      return {
-                        Component: domainPreview(function TodayPreview() {
-                          const modules = useOutletContext<ModuleSetting[]>()
-                          return (
-                            <Today
-                              enabledModules={modules
-                                .filter((module) => module.enabled)
-                                .map((module) => module.moduleId)}
-                            />
-                          )
-                        }),
-                      }
-                    }),
+                    ...lazyContent(async () => ({
+                      Component: (await import('../features/today/Today')).Today,
+                    })),
                   },
                   moduleRoute('tasks', async () => ({
-                    Component: domainPreview((await import('../features/tasks/Tasks')).Tasks),
+                    Component: (await import('../features/tasks/Tasks')).Tasks,
                   })),
                   moduleRoute('calendar', async () => ({
-                    Component: domainPreview(
-                      (await import('../features/calendar/Calendar')).Calendar,
-                    ),
+                    Component: (await import('../features/calendar/Calendar')).Calendar,
                   })),
                   moduleRoute('groceries', async () => ({
                     Component: domainPreview(
@@ -119,9 +105,7 @@ export const router = createBrowserRouter([
                     ),
                   })),
                   moduleRoute('self-care', async () => ({
-                    Component: domainPreview(
-                      (await import('../features/self-care/SelfCare')).SelfCare,
-                    ),
+                    Component: (await import('../features/self-care/SelfCare')).SelfCare,
                   })),
                   moduleRoute('fitness', async () => ({
                     Component: domainPreview((await import('../features/fitness/Fitness')).Fitness),
@@ -135,7 +119,7 @@ export const router = createBrowserRouter([
                     Component: domainPreview((await import('../features/money/Money')).Money),
                   })),
                   moduleRoute('rules', async () => ({
-                    Component: domainPreview((await import('../features/rules/Rules')).Rules),
+                    Component: (await import('../features/rules/Rules')).Rules,
                   })),
                   {
                     path: 'settings',
@@ -150,6 +134,13 @@ export const router = createBrowserRouter([
                         ...lazyContent(async () => ({
                           Component: (await import('../features/settings/workspace-page'))
                             .WorkspacePage,
+                        })),
+                      },
+                      {
+                        path: 'tour',
+                        ...lazyContent(async () => ({
+                          Component: (await import('../features/workspace/workspace-tour'))
+                            .WorkspaceTourPage,
                         })),
                       },
                       {

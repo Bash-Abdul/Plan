@@ -1,265 +1,382 @@
-import { usePlanner } from '../../shared/planner/context'
 import { useState } from 'react'
-import { Droplet, CalendarDays, Sun } from 'lucide-react'
-import { fmt, occurs, percent, shift, short, tally } from '../../shared/planner/model'
+import { Sun } from 'lucide-react'
+import { Link } from 'react-router'
+import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import dayfoldMascot from '../../assets/dayfold-mascot.png'
-import { Add, Bar, Card, Empty, Row, Segment, WeekStrip } from '../../shared/ui/planner-ui'
-import { schedule, colors, ScheduledRow } from '../calendar/schedule'
+import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
+import { fmt, short } from '../../shared/planner/model'
+import { PlannerWeek, usePlannerDate } from '../../shared/planner/planner-date'
+import { Add, Bar, Card, Empty } from '../../shared/ui/planner-ui'
+import { eventTime } from '../calendar/calendar-api'
+import type { CalendarEvent } from '../calendar/calendar-api'
+import { EventEditor } from '../calendar/event-editor'
+import type { RuleOccurrence } from '../rules/rule-api'
+import { RuleOccurrenceContent } from '../rules/rule-occurrence'
+import { taskToggle } from '../tasks/task-api'
+import type { Task, TaskCategory } from '../tasks/task-api'
+import { TaskEditor } from '../tasks/task-editor'
+import { TaskRow } from '../tasks/task-row'
+import { useModules } from '../workspace/workspace-api'
+import { useWorkspace } from '../workspace/workspace-context'
 import './today.css'
-export function Today({ enabledModules }: { enabledModules: readonly string[] }) {
-  const { data, day, go, edit, setData } = usePlanner()
-  const [view, setView] = useState<'Schedule' | 'Tasks'>('Schedule')
-  const active = data.entries.filter((e) => occurs(e, day))
-  const groups = [
-    { title: 'Tasks', moduleId: 'tasks', kind: 'task', color: 'amber' },
-    { title: 'Fitness', moduleId: 'fitness', kind: 'workout', color: 'sage' },
-    { title: 'Self-care', moduleId: 'self-care', kind: 'routine', color: 'blush' },
-  ] as const
-  const logs = data.logs[day] ?? {}
-  const setLog = (key: string, value: string | number) =>
-    setData((prev) => ({
-      ...prev,
-      logs: { ...prev.logs, [day]: { ...prev.logs[day], [key]: value } },
-    }))
-  const water = Number(logs.water ?? 0)
-  const tasks = active.filter((e) => e.kind === 'task')
-  const habits = active.filter((e) => e.kind === 'habit')
-  const trackers = active.filter((e) => e.kind === 'tracker')
-  const reminders = active.filter((e) => e.kind === 'reminder')
-  const stats = groups
-    .filter((group) => enabledModules.includes(group.moduleId))
-    .map((group) => {
-      const entries = active.filter((entry) => entry.kind === group.kind)
-      return { ...group, entries, count: tally(entries, day) }
-    })
-  const [wellDone, wellTotal] = tally([...habits, ...trackers], day)
-  const total = stats.reduce(
-    ([a, b], s) => [a + s.count[0], b + s.count[1]],
-    [
-      wellDone + Number(water >= 8) + Number(!!logs.mood) + Number(!!logs.energy),
-      wellTotal + (Object.keys(logs).length ? 3 : 0),
-    ],
+
+const sections = {
+  tasks: { title: 'Tasks', color: 'amber' },
+  calendar: { title: 'Calendar', color: 'sky' },
+  'self-care': { title: 'Self-care', color: 'blush' },
+  rules: { title: 'Habits', color: 'sage' },
+} as const
+
+type Section = keyof typeof sections
+interface Progress {
+  completed: number
+  total: number
+}
+
+interface Dashboard {
+  date: string
+  enabled: Section[]
+  tasks: Task[]
+  backlog: Task[]
+  events: CalendarEvent[]
+  upcoming: CalendarEvent[]
+  routines: RuleOccurrence[]
+  habits: RuleOccurrence[]
+  progress: Partial<Record<Section, Progress>>
+  truncated: boolean
+}
+
+type Draft = { kind: 'task'; id?: string } | { kind: 'event'; occurrence?: CalendarEvent }
+
+const percent = ({ completed, total }: Progress) =>
+  total ? Math.round((100 * completed) / total) : 0
+const noProgress: Progress = { completed: 0, total: 0 }
+
+export function Today() {
+  const date = usePlannerDate()
+  const { account, preferences } = useWorkspace()
+  const modules = useModules(account.id).data?.modules ?? []
+  const [draft, setDraft] = useState<Draft>()
+  const query = usePlannerQuery<Dashboard>('today', '/today?date=' + date.day)
+  const save = usePlannerWrite('tasks')
+  const permitted = new Set(modules.filter((entry) => entry.enabled).map((entry) => entry.moduleId))
+  const data = query.data?.date === date.day && !query.isPlaceholderData ? query.data : undefined
+  const enabled = data?.enabled.filter((id) => permitted.has(id)) ?? []
+  const status = enabled.map((id) => ({
+    ...sections[id],
+    id,
+    ...(data?.progress[id] ?? noProgress),
+  }))
+  const overall = status.reduce(
+    (sum, row) => ({ completed: sum.completed + row.completed, total: sum.total + row.total }),
+    noProgress,
   )
-  const progress = percent(total)
-  const agenda = schedule(data.entries, day)
-  const upcoming = Array.from({ length: 7 }, (_, i) => shift(day, i + 1))
-    .flatMap((d) =>
-      schedule(data.entries, d)
-        .filter((e) => ['event', 'workout', 'bill'].includes(e.kind))
-        .map((e) => ({ e, d })),
+  const showTasks = enabled.includes('tasks')
+  const showEvents = enabled.includes('calendar')
+  const showRoutines = enabled.includes('self-care')
+  const showHabits = enabled.includes('rules')
+  const schedule = [
+    ...(showTasks
+      ? (data?.tasks ?? [])
+          .filter((task) => task.scheduledDate === date.day)
+          .map((task) => ({
+            key: 'task-' + task.id,
+            title: task.title,
+            time: task.scheduledTime,
+            kind: 'task' as const,
+          }))
+      : []),
+    ...(showEvents
+      ? (data?.events ?? []).map((event) => ({
+          key: 'event-' + event.id + event.occurrenceDate,
+          title: event.title,
+          time:
+            event.displayStart < date.day || !event.startsAt
+              ? null
+              : new Intl.DateTimeFormat('en-GB', {
+                  timeZone: preferences.timezone,
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hourCycle: 'h23',
+                }).format(new Date(event.startsAt)),
+          kind: 'event' as const,
+        }))
+      : []),
+    ...(showRoutines ? (data?.routines ?? []) : [])
+      .concat(showHabits ? (data?.habits ?? []) : [])
+      .map((item) => ({
+        key: 'rule-' + item.id,
+        title: item.title,
+        time: item.time,
+        kind: item.kind,
+      })),
+  ].sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'))
+
+  function taskRow(task: Task) {
+    return (
+      <TaskRow
+        key={task.id + (task.occurrenceDate ?? '')}
+        task={task}
+        disabled={save.isPending}
+        onToggle={() => save.mutate(taskToggle(task))}
+        onEdit={() => setDraft({ kind: 'task', id: task.id })}
+      />
     )
-    .slice(0, 4)
+  }
+
   return (
     <div className="today-page">
       <section className="today-hero">
         <div className="today-date">
           <span className="today-label">
-            <Sun size={17} aria-hidden="true" /> Today
+            <Sun size={17} /> {date.day === date.today ? 'Today' : 'Day view'}
           </span>
-          <h1>{fmt(day, { weekday: 'long' })}</h1>
-          <time dateTime={day}>{fmt(day, { day: 'numeric', month: 'long', year: 'numeric' })}</time>
-          <button className="pill primary add-to-day" onClick={() => edit({ kind: 'task' })}>
-            + Add task
-          </button>
+          <h1>{fmt(date.day, { weekday: 'long' })}</h1>
+          <time dateTime={date.day}>
+            {fmt(date.day, { day: 'numeric', month: 'long', year: 'numeric' })}
+          </time>
+          {showTasks && (
+            <button
+              className="pill primary add-to-day"
+              type="button"
+              onClick={() => setDraft({ kind: 'task' })}
+            >
+              + Add task
+            </button>
+          )}
         </div>
         <img className="today-mascot" src={dayfoldMascot} width={184} height={184} alt="" />
-        <div className="today-progress">
+        <div className="today-progress" aria-live="polite">
           <h2>Daily progress</h2>
-          {total[1] > 0 ? (
-            <>
-              <p className="today-score">{progress}%</p>
-              <p>
-                {total[0]} of {total[1]} activities complete
-              </p>
-              <Bar value={progress} color="amber" />
-            </>
-          ) : (
-            <p>No progress to show yet.</p>
-          )}
-          <ul className="today-legend">
-            {stats.map(({ title, color, count }) => (
-              <li key={title}>
-                <span className="dot" style={{ background: 'var(--' + color + ')' }} />
-                <span>{title}</span>
-                <b>{count[1] ? count.join('/') : '—'}</b>
-              </li>
+          {data &&
+            (overall.total ? (
+              <>
+                <p className="today-score">{percent(overall)}%</p>
+                <p>
+                  {overall.completed} of {overall.total} planned activities complete
+                </p>
+                <Bar value={percent(overall)} />
+              </>
+            ) : (
+              <p>No activities to complete for this day.</p>
             ))}
-          </ul>
+          {status.some((item) => item.total > 0) && (
+            <ul className="today-legend">
+              {status
+                .filter((item) => item.total > 0)
+                .map((item) => (
+                  <li key={item.id}>
+                    <span className="dot" style={{ background: 'var(--' + item.color + ')' }} />
+                    <span>{item.title}</span>
+                    <b>
+                      {item.completed}/{item.total}
+                    </b>
+                  </li>
+                ))}
+            </ul>
+          )}
         </div>
       </section>
-      <WeekStrip />
-      {stats.length > 0 && (
-        <div className="today-summaries">
-          {stats.map(({ title, color, count, entries }) => (
-            <Card
-              className={'today-summary today-summary-' + color}
-              key={title}
-              title={title}
-              action={count[1] > 0 && <strong>{percent(count)}%</strong>}
-            >
-              <Bar value={percent(count)} color={color} />
-              {entries.length > 0 ? (
-                <>
-                  <p className="count">
-                    {count[0]} of {count[1]} done
-                  </p>
-                  {entries.slice(0, 3).map((entry) => (
-                    <Row
-                      key={entry.id}
-                      entry={entry}
-                      date={day}
-                      check={entry.kind !== 'routine'}
-                      meta={entry.kind === 'routine' ? tally([entry], day).join('/') : entry.time}
-                    />
+      <PlannerWeek {...date} />
+      {query.isFetching && !data && <Loading label="Loading your day…" />}
+      {query.error &&
+        (data ? (
+          <ErrorNotice error={query.error} />
+        ) : (
+          <RequestFailure error={query.error} retry={() => void query.refetch()} />
+        ))}
+      {save.error && <ErrorNotice error={save.error} />}
+      {data && (
+        <>
+          <div className="today-summaries">
+            {status.map((item) => (
+              <Card
+                key={item.id}
+                title={item.title}
+                className={'today-summary today-summary-' + item.color}
+                action={
+                  <Link className="pill" to={'/' + item.id + '?date=' + date.day}>
+                    Open {item.title.toLowerCase()}
+                  </Link>
+                }
+              >
+                {item.total > 0 && (
+                  <>
+                    <Bar value={percent(item)} color={item.color} />
+                    <p className="muted">
+                      {item.completed} of {item.total} done
+                    </p>
+                  </>
+                )}
+                {item.id === 'tasks' &&
+                  (!data.tasks.length ? <Empty>No tasks planned.</Empty> : data.tasks.map(taskRow))}
+                {item.id === 'calendar' &&
+                  (!data.events.length ? (
+                    <Empty>No events planned.</Empty>
+                  ) : (
+                    data.events.map((event) => (
+                      <div className="row" key={event.id + event.occurrenceDate}>
+                        <button
+                          type="button"
+                          className="pill"
+                          onClick={() => setDraft({ kind: 'event', occurrence: event })}
+                        >
+                          {event.title}
+                        </button>
+                        <small className="meta">{eventTime(event, preferences.timezone)}</small>
+                      </div>
+                    ))
                   ))}
-                </>
-              ) : (
-                <Empty>
-                  {title === 'Tasks'
-                    ? 'No tasks planned.'
-                    : title === 'Fitness'
-                      ? 'No workouts planned.'
-                      : 'No routines planned.'}
-                </Empty>
-              )}
-            </Card>
-          ))}
-        </div>
-      )}
-      <div className="today-columns">
-        <Card
-          className="agenda-card"
-          title={fmt(day, { weekday: 'long' }) + ' schedule'}
-          action={<Segment values={['Schedule', 'Tasks']} value={view} onChange={setView} />}
-        >
-          {view === 'Schedule' ? (
-            <>
-              <div className="agenda-key">
-                <button className="pill" onClick={() => edit({ kind: 'event', date: day })}>
-                  + Add event
-                </button>
-              </div>
-              {agenda.length ? (
-                agenda.map((e) => <ScheduledRow key={e.id} entry={e} date={day} />)
-              ) : (
-                <Empty>Your schedule is open.</Empty>
-              )}
-            </>
-          ) : tasks.length ? (
-            tasks.map((e) => <Row key={e.id} entry={e} date={day} meta={e.category} />)
-          ) : (
-            <Empty>Nothing on the task list today.</Empty>
-          )}
-        </Card>
-        <Card
-          title="Daily check-in"
-          action={<Add label="Add custom tracker" onClick={() => edit({ kind: 'tracker' })} />}
-        >
-          {trackers.map((e) => (
-            <Row key={e.id} entry={e} date={day} />
-          ))}
-          <div className="tracking">
-            <div className="track-title">
-              Water <span>{water} of 8 glasses</span>
-            </div>
-            <div className="water">
-              {Array.from({ length: 8 }, (_, i) => (
-                <button
-                  key={i}
-                  aria-pressed={i < water}
-                  aria-label={'Log ' + (i + 1) + (i === 0 ? ' glass' : ' glasses') + ' of water'}
-                  onClick={() => setLog('water', water === i + 1 ? i : i + 1)}
-                >
-                  <Droplet size={19} fill={i < water ? 'currentColor' : 'none'} />
-                </button>
-              ))}
-            </div>
+                {item.id === 'self-care' &&
+                  (!data.routines.length ? (
+                    <Empty>No routines planned.</Empty>
+                  ) : (
+                    data.routines.map((item) => (
+                      <RuleOccurrenceContent key={item.id} occurrence={item} />
+                    ))
+                  ))}
+                {item.id === 'rules' &&
+                  (!data.habits.length ? (
+                    <Empty>No habits planned.</Empty>
+                  ) : (
+                    data.habits.map((item) => (
+                      <RuleOccurrenceContent key={item.id} occurrence={item} />
+                    ))
+                  ))}
+              </Card>
+            ))}
           </div>
-          <div className="tracking">
-            <div className="track-title">Mood</div>
-            <div className="track-options">
-              {['Low', 'Meh', 'Okay', 'Good', 'Bright'].map((m) => (
-                <button
-                  key={m}
-                  className={logs.mood === m ? 'active' : ''}
-                  aria-pressed={logs.mood === m}
-                  onClick={() => setLog('mood', m)}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="tracking">
-            <div className="track-title">
-              Energy <span>{logs.energy ? logs.energy + ' of 5' : ''}</span>
-            </div>
-            <div className="track-options">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <button
-                  key={n}
-                  className={logs.energy === n ? 'active' : ''}
-                  aria-label={'Energy ' + n + ' of 5'}
-                  aria-pressed={logs.energy === n}
-                  onClick={() => setLog('energy', n)}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          </div>
-        </Card>
-        <div className="stack today-updates">
-          <Card
-            title="Coming up"
-            action={
-              <button className="pill" onClick={() => go('Calendar')}>
-                <CalendarDays size={13} /> Calendar
-              </button>
-            }
-          >
-            {upcoming.length ? (
-              upcoming.map(({ e, d }) => (
-                <button
-                  className="upcoming"
-                  key={e.id + d}
-                  onClick={() => {
-                    edit({ kind: e.kind, entry: e })
-                  }}
-                >
-                  <i className="dot" style={{ background: 'var(--' + colors[e.kind] + ')' }} />
-                  <span>{e.title}</span>
-                  <small>{short(d)}</small>
-                </button>
-              ))
-            ) : (
-              <Empty>Nothing in the next seven days.</Empty>
-            )}
-          </Card>
-          <Card
-            title="Reminders"
-            action={<Add label="Add reminder" onClick={() => edit({ kind: 'reminder' })} />}
-          >
-            {reminders.length ? (
-              reminders.map((e) => <Row key={e.id} entry={e} date={day} />)
-            ) : (
-              <Empty>No reminders today.</Empty>
-            )}
-          </Card>
-          {enabledModules.includes('rules') && (
+          <div className="today-columns">
             <Card
-              title="Habits"
-              action={<Add label="Add habit" onClick={() => edit({ kind: 'habit' })} />}
+              title={fmt(date.day, { weekday: 'long' }) + ' schedule'}
+              className="agenda-card"
+              action={
+                showEvents ? (
+                  <Add label="Add event" onClick={() => setDraft({ kind: 'event' })} />
+                ) : undefined
+              }
             >
-              {habits.length ? (
-                habits.map((e) => <Row key={e.id} entry={e} date={day} />)
-              ) : (
-                <Empty>No habits today.</Empty>
-              )}
+              {!schedule.length && <Empty>No scheduled activities.</Empty>}
+              {schedule.map((item) => (
+                <div className="row" key={item.key}>
+                  <small className="agenda-time">
+                    {item.time ?? (item.kind === 'event' ? 'All day' : 'Any time')}
+                  </small>
+                  <span className="row-title">{item.title}</span>
+                </div>
+              ))}
             </Card>
+            {showTasks && date.day === date.today && (
+              <Card title="Unfinished tasks">
+                {!data.backlog.length && <Empty>No overdue or earlier scheduled tasks.</Empty>}
+                {data.backlog.map((task) => (
+                  <div key={task.id}>
+                    {taskRow(task)}
+                    {task.scheduledDate !== date.day && (
+                      <button
+                        className="pill"
+                        type="button"
+                        disabled={save.isPending}
+                        aria-label={'Move ' + task.title + ' to today'}
+                        onClick={() =>
+                          save.mutate({
+                            path: '/tasks/' + task.id + '/schedule',
+                            method: 'PATCH',
+                            body: { date: date.day },
+                          })
+                        }
+                      >
+                        Move to today
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </Card>
+            )}
+            <div className="stack today-updates">
+              {showEvents && (
+                <Card title="Coming up">
+                  {!data.upcoming.length && (
+                    <Empty>No upcoming events in the next seven days.</Empty>
+                  )}
+                  {data.upcoming.map((event) => (
+                    <div className="row" key={event.id + event.occurrenceDate}>
+                      <button
+                        type="button"
+                        className="pill"
+                        onClick={() => setDraft({ kind: 'event', occurrence: event })}
+                      >
+                        {event.title}
+                      </button>
+                      <small className="meta">{short(event.displayStart)}</small>
+                    </div>
+                  ))}
+                </Card>
+              )}
+              <Card title="Reminders">
+                <Empty>Reminders are unavailable in this release.</Empty>
+              </Card>
+            </div>
+          </div>
+          {data.truncated && (
+            <p className="muted">
+              This view and its progress totals cover the first results. Open a module to see more.
+            </p>
           )}
-        </div>
-      </div>
+        </>
+      )}
+      {draft && <DashboardEditor draft={draft} day={date.day} close={() => setDraft(undefined)} />}
     </div>
+  )
+}
+
+function DashboardEditor({ draft, day, close }: { draft: Draft; day: string; close: () => void }) {
+  const task = usePlannerQuery<Task>(
+    'tasks',
+    '/tasks/' + (draft.kind === 'task' ? draft.id : ''),
+    draft.kind === 'task' && Boolean(draft.id),
+  )
+  const categories = usePlannerQuery<TaskCategory[]>(
+    'tasks',
+    '/tasks/categories',
+    draft.kind === 'task',
+  )
+  const event = usePlannerQuery<CalendarEvent>(
+    'calendar',
+    '/calendar/events/' + (draft.kind === 'event' ? draft.occurrence?.id : ''),
+    draft.kind === 'event' && Boolean(draft.occurrence),
+  )
+  if (draft.kind === 'task') {
+    if (categories.isPending || (draft.id && task.isPending))
+      return <Loading label="Loading task…" />
+    if (categories.error || (draft.id && task.error))
+      return (
+        <RequestFailure
+          error={categories.error ?? task.error}
+          retry={() => {
+            void categories.refetch()
+            if (draft.id) void task.refetch()
+          }}
+        />
+      )
+    return (
+      <TaskEditor
+        task={draft.id ? task.data : undefined}
+        categories={categories.data ?? []}
+        day={day}
+        close={close}
+      />
+    )
+  }
+  if (draft.occurrence && event.isPending) return <Loading label="Loading event…" />
+  if (draft.occurrence && event.error)
+    return <RequestFailure error={event.error} retry={() => void event.refetch()} />
+  return (
+    <EventEditor
+      event={draft.occurrence ? event.data : undefined}
+      occurrence={draft.occurrence}
+      day={day}
+      close={close}
+    />
   )
 }

@@ -19,6 +19,11 @@ model User {
   accounts      Account[]
   preferences   UserPreference?
   modules       WorkspaceModule[]
+  tasks         Task[]
+  calendarEvents CalendarEvent[]
+  rules         Rule[]
+  series        PlannerSeries[]
+  taskCategories TaskCategory[]
 }
 
 model Session {
@@ -102,4 +107,178 @@ model WorkspaceModule {
   displayLabel String?
 
   @@id([userId, moduleId])
+}
+
+enum TaskPriority {
+  none
+  low
+  medium
+  high
+}
+
+model TaskCategory {
+  id      String @default(uuid()) @db.Uuid
+  userId  String
+  user    User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name    String @db.VarChar(60)
+  nameKey String @db.VarChar(120)
+  tasks   Task[]
+
+  @@id([userId, id])
+  @@unique([userId, nameKey])
+}
+
+model Task {
+  id            String @id @default(uuid()) @db.Uuid
+  seriesId      String? @unique @db.Uuid
+  series        PlannerSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  retired       Boolean @default(false)
+  userId        String
+  user          User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String @db.VarChar(120)
+  description   String?
+  priority      TaskPriority @default(medium)
+  scheduledDate String? @db.VarChar(10)
+  scheduledTime String? @db.VarChar(5)
+  deadline      String? @db.VarChar(10)
+  categoryId    String? @db.Uuid
+  category      TaskCategory? @relation(fields: [userId, categoryId], references: [userId, id], onDelete: NoAction)
+  completedAt   DateTime?
+  createdAt     DateTime @default(now())
+  subtasks      TaskSubtask[]
+
+  @@index([userId, scheduledDate, id])
+  @@index([userId, completedAt, deadline])
+  @@index([userId, categoryId])
+}
+
+model TaskSubtask {
+  id          String @id @default(uuid()) @db.Uuid
+  taskId      String @db.Uuid
+  task        Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  title       String @db.VarChar(120)
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([taskId, createdAt])
+}
+
+model CalendarEvent {
+  id          String @id @default(uuid()) @db.Uuid
+  seriesId      String? @unique @db.Uuid
+  series        PlannerSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  retired       Boolean @default(false)
+  userId      String
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String @db.VarChar(120)
+  description String?
+  category    String? @db.VarChar(60)
+  allDay      Boolean
+  startsOn    String? @db.VarChar(10)
+  endsOn      String? @db.VarChar(10)
+  startsAt    DateTime? @db.Timestamptz(3)
+  endsAt      DateTime? @db.Timestamptz(3)
+  timezone    String? @db.VarChar(100)
+
+  @@index([userId, startsOn])
+  @@index([userId, endsOn])
+  @@index([userId, startsAt])
+  @@index([userId, endsAt])
+}
+
+enum RepeatFrequency {
+  once
+  daily
+  weekly
+  monthly
+}
+
+enum OccurrenceStatus {
+  completed
+  skipped
+}
+
+model PlannerSeries {
+  id        String @id @default(uuid()) @db.Uuid
+  userId    String
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  versions  SeriesVersion[]
+  states    SeriesState[]
+  task      Task?
+  event     CalendarEvent?
+  rule      Rule?
+
+  @@index([userId])
+}
+
+model SeriesVersion {
+  seriesId      String @db.Uuid
+  series        PlannerSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  effectiveOn   String @db.VarChar(10)
+  endsBefore    String? @db.VarChar(10)
+  startDate     String @db.VarChar(10)
+  until         String? @db.VarChar(10)
+  frequency     RepeatFrequency
+  weekdays      Int[]
+  time          String? @db.VarChar(5)
+  timezone      String? @db.VarChar(100)
+  durationMins  Int?
+  allDayDays    Int?
+  deadlineOffset Int?
+
+  @@id([seriesId, effectiveOn])
+}
+
+model SeriesState {
+  seriesId String @db.Uuid
+  series   PlannerSeries @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  date     String @db.VarChar(10)
+  status   OccurrenceStatus
+  changedAt DateTime
+
+  @@id([seriesId, date])
+}
+
+enum RuleKind {
+  commitment
+  habit
+  routine
+}
+
+model Rule {
+  id          String @id @default(uuid()) @db.Uuid
+  userId      String
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  seriesId    String? @unique @db.Uuid
+  series      PlannerSeries? @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  kind        RuleKind
+  title       String @db.VarChar(120)
+  description String?
+  category    String? @db.VarChar(60)
+  retired     Boolean @default(false)
+  steps       RoutineStep[]
+
+  @@index([userId, kind, retired, id])
+}
+
+model RoutineStep {
+  id          String @id @default(uuid()) @db.Uuid
+  ruleId      String @db.Uuid
+  rule        Rule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  label       String @db.VarChar(120)
+  position    Int
+  createdOn   String @db.VarChar(10)
+  retiredOn   String? @db.VarChar(10)
+  completions RoutineStepCompletion[]
+
+  @@index([ruleId, position, id])
+}
+
+model RoutineStepCompletion {
+  stepId      String @db.Uuid
+  step        RoutineStep @relation(fields: [stepId], references: [id], onDelete: Cascade)
+  date        String @db.VarChar(10)
+  completedAt DateTime
+
+  @@id([stepId, date])
 }

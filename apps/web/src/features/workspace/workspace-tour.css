@@ -1,0 +1,234 @@
+.workspace-tour {
+  --tour-tint: var(--tint-peach);
+  display: grid;
+  gap: clamp(16px, 3vw, 28px);
+  background: var(--tour-tint);
+  color: var(--ink);
+  border-radius: 24px;
+  padding: clamp(16px, 4vw, 34px);
+}
+
+.workspace-tour[data-tone='honey'] {
+  --tour-tint: var(--tint-honey);
+}
+.workspace-tour[data-tone='sky'] {
+  --tour-tint: var(--tint-sky);
+}
+.workspace-tour[data-tone='rose'] {
+  --tour-tint: var(--tint-rose);
+}
+.workspace-tour[data-tone='lilac'] {
+  --tour-tint: var(--tint-lilac);
+}
+
+.tour-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.tour-progress strong {
+  overflow-wrap: anywhere;
+}
+
+.tour-progress progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 7px;
+  appearance: none;
+  border: 0;
+  border-radius: 99px;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--card);
+}
+
+.tour-progress progress::-webkit-progress-bar {
+  background: var(--card);
+}
+.tour-progress progress::-webkit-progress-value {
+  background: var(--ink);
+}
+.tour-progress progress::-moz-progress-bar {
+  background: var(--ink);
+}
+
+.tour-scene {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) minmax(0, 2.8fr);
+  align-items: center;
+  gap: clamp(16px, 3vw, 30px);
+}
+
+.tour-mascot {
+  width: 100%;
+  max-width: 184px;
+  aspect-ratio: 1;
+  justify-self: center;
+  position: relative;
+  background-size: 200% 200%;
+  background-repeat: no-repeat;
+  transform-origin: 50% 88%;
+}
+
+.tour-mascot[data-pose='point'] {
+  background-position: 100% 0;
+}
+
+.tour-mascot[data-pose='smile'] {
+  background-position: 100% 100%;
+}
+
+.tour-bubble {
+  position: relative;
+  min-width: 0;
+  background: var(--card);
+  border-radius: 22px;
+  padding: clamp(14px, 3vw, 26px);
+}
+
+.tour-bubble::before {
+  content: '';
+  position: absolute;
+  right: calc(100% - 6px);
+  top: 36px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  transform: rotate(45deg);
+  background: var(--card);
+}
+
+.tour-bubble h2 {
+  font-size: clamp(1.6rem, 4vw, 2.7rem);
+  line-height: 1.13;
+  margin-bottom: 7px;
+}
+
+.tour-bubble h2:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.tour-example {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 15px;
+  border-radius: 12px;
+  background: var(--tour-tint);
+  padding: 10px 12px;
+}
+
+.tour-example svg {
+  flex: none;
+}
+.tour-example p {
+  font-size: 0.88rem;
+}
+
+.tour-actions,
+.tour-actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tour-actions {
+  justify-content: space-between;
+}
+.tour-actions > div {
+  margin-left: auto;
+}
+
+@media (max-width: 480px) {
+  .tour-scene {
+    grid-template-columns: clamp(64px, 24vw, 112px) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .tour-example {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour-scene {
+    animation: tour-arrive 180ms ease-out;
+  }
+
+  .tour-mascot[data-pose='wave'] {
+    animation: tour-wave 1.15s ease-in-out both;
+  }
+
+  .tour-mascot[data-pose='point'] {
+    animation:
+      tour-point 0.85s ease-out both,
+      tour-blink 2s step-end both;
+  }
+
+  .tour-mascot[data-pose='smile'] {
+    animation: tour-smile 0.9s ease-in-out both;
+  }
+
+  @keyframes tour-wave {
+    0% {
+      transform: translateY(6px) rotate(-5deg);
+    }
+    30%,
+    70% {
+      transform: translateY(-4px) rotate(4deg);
+    }
+    50% {
+      transform: rotate(-3deg);
+    }
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes tour-point {
+    0% {
+      transform: translateX(-4px);
+    }
+    52% {
+      transform: translateX(6px) rotate(2deg);
+    }
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes tour-blink {
+    0%,
+    46%,
+    100% {
+      background-position: 100% 0;
+    }
+    39% {
+      background-position: 0 100%;
+    }
+  }
+
+  @keyframes tour-smile {
+    0% {
+      transform: scale(0.94);
+    }
+    43% {
+      transform: translateY(-6px) scale(1.04);
+    }
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes tour-arrive {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
