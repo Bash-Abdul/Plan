@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: dayfold
+      POSTGRES_PASSWORD: ${DAYFOLD_DB_PASSWORD:?Set DAYFOLD_DB_PASSWORD for local development}
+      POSTGRES_DB: dayfold
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - dayfold_postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "dayfold", "-d", "dayfold"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  dayfold_postgres:

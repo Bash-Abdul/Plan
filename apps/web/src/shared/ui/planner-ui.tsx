@@ -17,8 +17,32 @@ export function WeekStrip(){const {day,setDay}=usePlanner();const days=week(day)
 export function DateBar({label,previous,next,reset,resetLabel='Today'}:{label:string;previous:()=>void;next:()=>void;reset?:()=>void;resetLabel?:string}){return <div className="datebar"><button className="round" aria-label="Previous period" onClick={previous}><ChevronLeft size={17}/></button><strong>{label}</strong><button className="round" aria-label="Next period" onClick={next}><ChevronRight size={17}/></button>{reset&&<button className="pill" onClick={reset}>{resetLabel}</button>}</div>}
 export function Segment<T extends string>({values,value,onChange}:{values:readonly T[];value:T;onChange:(v:T)=>void}){return <div className="segment">{values.map(v=><button key={v} type="button" aria-pressed={v===value} className={v===value?'active':''} onClick={()=>onChange(v)}>{v}</button>)}</div>}
 export function Bar({value,color='sage'}:{value:number;color?:string}){return <div className="progress" role="progressbar" aria-label="Progress" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}><span style={{width:value+'%',background:'var(--'+color+')'}}/></div>}
-export function Modal({title,onClose,children}:{title:string;onClose:()=>void;children:ReactNode}){
- const ref=useRef<HTMLDialogElement>(null)
- useEffect(()=>{ref.current?.showModal()},[])
- return <dialog ref={ref} onCancel={e=>{e.preventDefault();onClose()}} aria-labelledby="dialog-title"><div className="cardhead"><h2 id="dialog-title">{title}</h2><button type="button" className="round" aria-label="Close dialog" onClick={onClose}><X size={18}/></button></div>{children}</dialog>
+export function Modal({ title, onClose, children }: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { ref.current?.showModal() }, [])
+
+  function close(): void {
+    ref.current?.close()
+    onClose()
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      onCancel={(event) => { event.preventDefault(); close() }}
+      aria-labelledby="dialog-title"
+    >
+      <div className="cardhead">
+        <h2 id="dialog-title">{title}</h2>
+        <button type="button" className="round" aria-label="Close dialog" onClick={close}>
+          <X size={18} />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  )
 }

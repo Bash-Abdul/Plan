@@ -1,36 +1,50 @@
 :root {
-  --page: #f3f1e8;
-  --card: #fcfaf3;
-  --soft: #edece2;
-  --line: #dddcd0;
-  --border: #dcdacc;
-  --ink: #242c24;
-  --muted: #5e6659;
-  --active: #344c39;
-  --on-active: #fffdf4;
+  --page: #f2e9df;
+  --card: #fffaf4;
+  --soft: #ede1d5;
+  --line: #e4d7ca;
+  --border: #e5d9cc;
+  --ink: #302822;
+  --muted: #68594e;
+  --active: #523429;
+  --on-active: #fff8ef;
   --sage: #849773;
-  --blush: #d7ada0;
-  --amber: #d8b47c;
-  --blue: #899f9f;
-  --track: #dadccf;
-  --paper-accent: #e8ebdc;
-  --accent-ink: #344c39;
+  --blush: #cd9486;
+  --amber: #ca9656;
+  --blue: #809bad;
+  --track: #e3d5c5;
+  --paper-accent: #eedbc8;
+  --accent-ink: #844832;
+  --focus: #925039;
+  --tint-honey: #eed9ad;
+  --tint-sky: #d7e7ef;
+  --tint-peach: #f2d5bc;
+  --tint-rose: #efd3d5;
+  --tint-leaf: #dce7d3;
+  --tint-lilac: #e4dcee;
   --heading: Georgia, "Times New Roman", serif;
   font-family: system-ui, sans-serif;
 }
 :root[data-theme=dark] {
-  --page: #202620;
-  --card: #282f27;
-  --soft: #31392f;
-  --line: #3d483c;
-  --border: #424b3f;
-  --ink: #f2f0e5;
-  --muted: #bcc5b7;
-  --active: #c9d8bd;
-  --on-active: #202b20;
-  --paper-accent: #343e31;
-  --accent-ink: #d0ddc4;
-  --track: #455140;
+  --page: #241f22;
+  --card: #30292a;
+  --soft: #403534;
+  --line: #4e403d;
+  --border: #534440;
+  --ink: #faf0e8;
+  --muted: #cebbb0;
+  --active: #f1c5ae;
+  --on-active: #34231f;
+  --paper-accent: #49352f;
+  --accent-ink: #edb5a0;
+  --focus: #edb5a0;
+  --track: #574641;
+  --tint-honey: #5b4932;
+  --tint-sky: #374b58;
+  --tint-peach: #624539;
+  --tint-rose: #60424a;
+  --tint-leaf: #404d39;
+  --tint-lilac: #4e435c;
 }
 .shell { max-width: 1250px; padding-top: 0; }
 header {
@@ -48,8 +62,7 @@ header {
   height: 34px;
   border: 0;
   border-radius: 9px 3px 9px 3px;
-  background: var(--active);
-  color: var(--on-active);
+  background: var(--paper-accent);
 }
 nav {
   justify-content: center;
@@ -60,7 +73,7 @@ nav {
   border-radius: 0;
 }
 nav a { padding: 11px 2px 9px; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); }
-nav a.active, nav a.active:hover {
+nav:not(.workspace-nav) a.active, nav:not(.workspace-nav) a.active:hover {
   background: transparent !important;
   color: var(--ink) !important;
   border-bottom-color: var(--accent-ink);

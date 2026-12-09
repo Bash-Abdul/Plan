@@ -1,7 +1,7 @@
 import {usePlanner} from '../../shared/planner/context'
 import {useState} from 'react'
 import {asDate,dateKey,fmt,shift,short,today,week} from '../../shared/planner/model'
-import {Add,Card,DateBar,Empty,Segment} from '../../shared/ui/planner-ui'
+import {Card,DateBar,Empty,Segment} from '../../shared/ui/planner-ui'
 import {schedule,colors,ScheduledRow} from './schedule'
 export function Calendar(){
  const {data,day,setDay,edit}=usePlanner()

@@ -1,0 +1,156 @@
+.today-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(112px, 0.7fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(12px, 3vw, 28px);
+  background: var(--paper-accent);
+  border-radius: 25px;
+  padding: clamp(14px, 3vw, 32px);
+}
+
+.today-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.today-date h1 {
+  font-size: clamp(2.45rem, 5vw, 4.55rem);
+  line-height: 1;
+  margin: 5px 0 10px;
+}
+.today-date time {
+  display: block;
+  color: var(--muted);
+}
+.today-date .add-to-day {
+  margin-top: 12px;
+}
+.today-mascot {
+  display: block;
+  width: min(100%, 184px);
+  height: auto;
+  justify-self: center;
+}
+.today-progress {
+  background: var(--card);
+  border-radius: 17px;
+  padding: 14px 17px;
+}
+.today-progress h2 {
+  margin-bottom: 5px;
+}
+.today-progress p {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.today-progress .today-score {
+  color: var(--ink);
+  font: 500 2.75rem/1.05 var(--heading);
+}
+.today-progress .progress {
+  margin-top: 8px;
+}
+.today-legend {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin-top: 9px;
+  padding: 0;
+}
+.today-legend li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+}
+.today-legend b {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.today-summaries,
+.today-columns {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.today-summaries {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+}
+.today-columns {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+}
+.today-summary,
+.today-columns .card {
+  border: 0;
+  border-radius: 17px;
+}
+.today-summary .empty {
+  padding-bottom: 0;
+}
+.today-columns .agenda-card .segment button {
+  padding-inline: 7px;
+}
+.today-columns .agenda-card .cardhead {
+  flex-wrap: wrap;
+}
+.today-updates {
+  gap: 12px;
+}
+.today-page .week-strip {
+  border: 0;
+  gap: 6px;
+  overflow: visible;
+}
+.today-page .week-strip button {
+  border: 0;
+  border-radius: 11px;
+}
+
+@media (max-width: 950px) {
+  .today-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .today-updates {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .today-hero {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .today-mascot {
+    width: clamp(92px, 24vw, 145px);
+  }
+  .today-progress {
+    grid-column: 1 / -1;
+  }
+  .today-columns,
+  .today-updates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.today-summary-amber .progress {
+  background: var(--tint-honey);
+}
+.today-summary-sage .progress {
+  background: var(--tint-leaf);
+}
+.today-summary-blush .progress {
+  background: var(--tint-rose);
+}
+.today-columns .water button {
+  background: color-mix(in srgb, var(--tint-sky) 58%, var(--card));
+}
+
+@media (max-width: 680px) {
+  .today-date h1 {
+    font-size: clamp(1.9rem, 7.5vw, 3rem);
+  }
+}

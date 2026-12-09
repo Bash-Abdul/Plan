@@ -2,36 +2,39 @@
 
 ## Current implementation
 
-An npm workspaces monorepo currently contains one application: `apps/web` (`@dayfold/web`). Root commands delegate to workspaces. One root lockfile fixes the dependency graph. The web app produces static assets and can be deployed independently using `npm ci` and `npm run build --workspace=@dayfold/web` from the root, with `apps/web/dist` as output. Vite keeps the existing relative base (`./`). Deployment hosting is outside Stage 1.
+The npm workspaces monorepo contains `apps/web` and `apps/api`. Root commands delegate to workspaces. One root lockfile fixes the dependency graph. The web app produces static assets and can be deployed independently using `npm ci` and `npm run build --workspace=@dayfold/web` from the root, with `apps/web/dist` as output. The web build uses a root asset base and requires the host to serve the SPA for application routes. The API remains independently deployable.
 
-The frontend uses React 19, Vite 6, strict TypeScript, Tailwind CSS 4 through its Vite plugin, Lucide React icons and two existing CSS files. `style.css` loads before `dayfold.css`; this order is part of the design. The PNG mascot is a bundled asset. No dependency upgrades were introduced during the migration.
+React 19, Vite, strict TypeScript, Tailwind CSS and Lucide provide the existing UI. Styles load in order from `style.css` and `dayfold.css` to the new workspace styles. The original mascot is bundled with the Today route.
 
-## Frontend boundaries
+## Frontend routing and state
 
-- `main.tsx` mounts the application and imports styles.
-- `app/App.tsx` owns shell/navigation, selected date, overlays, theme, CRUD and completion actions, and the persistence effect.
-- `features/{today,tasks,calendar,groceries,self-care,fitness,notebook,money,rules}` own their screen components. Add domain-specific hooks, types, utilities and API integration here as concrete needs emerge.
-- `features/calendar/schedule.tsx` owns the existing schedule projection and row presentation, consumed by Calendar and Today. Tasks also uses its time formatter. This small explicit dependency avoids duplicating existing schedule semantics.
-- `features/entry-editor` contains the existing cross-domain editor. It remains shared because its form and record schema are coupled across domains; splitting it prematurely would duplicate behaviour.
-- `shared/planner/model.ts` owns the existing persisted types, sample data, date/recurrence/completion helpers and localStorage repository. It remains one cohesive compatibility boundary for now.
-- `shared/planner/context.ts` defines the typed planner context, editing/navigation types and guarded hook. Shared UI imports this context, not application shell or domain screens.
-- `shared/ui/planner-ui.tsx` contains reusable cards, rows, completion controls, dates, segments, progress and dialogs.
+React Router Data Mode uses `createBrowserRouter`, nested layouts and `Outlet`. Session and onboarding gates wait for query data before redirecting. Today has a permanent route. Optional module routes use stable IDs, and a disabled direct link shows a route-level message. Workspace settings and planner sections load on demand. Router loading and error boundaries handle navigation and chunk loading, while Query handles server requests. The hosting fallback must serve `index.html` for application routes and preserve real API and asset responses.
 
-No barrel layers, generic data-access framework, global state library or speculative shared packages are needed. Keep feature code cohesive; extract only where ownership or reuse warrants it.
+Better Auth's HTTP-only cookie is the browser credential. TanStack Query owns in-memory session and account settings. Session checks use `GET /users/me`. Preference and module queries include the account ID in their keys and send an expected-account header. The server validates that precondition against the cookie identity. This prevents a request from a stale tab from being applied to a different account. Client-supplied IDs never determine resource ownership. Cancel and remove account queries on logout or account switch. React state holds drafts, and URL search parameters can hold future shareable filters.
 
-## State and persistence
+PostgreSQL accessed through the Nest API is the persistent account data source. The frontend does not read or write browser-storage application data. The old `dayfold-planner-v2` payload remains untouched. Future recovery or import needs explicit user authorisation and a reviewed migration plan.
 
-React `useState` and Context manage client state. Local screen state covers filters, selection and view modes. URL hashes represent sections; there is no router dependency. A single `Data` object holds entries, categories, date-keyed logs, workout goal, budget and theme. `Entry` is a broad kind-tagged record with optional fields. Parent IDs link shopping items and notebook pages. Completion is stored as `date:index` keys, including separate step indexes for routines.
+The old planner Context and generic Entry shape sit behind a read-only preview boundary with empty data. No sample or legacy records enter account views. Domain features retain their layouts and helpers for incremental backend integration. Today omits disabled module summaries, and its preview has no saved progress. The incoming domain APIs should own their own schemas, query keys and mutation contracts.
 
-The repository reads/writes `dayfold-planner-v2`. Valid existing JSON is loaded directly; absent/unreadable storage falls back to sample data. Save failures display the existing warning. Whole-state persistence runs when data changes. Today and Calendar derive projections from those same records; no duplicate storage or API exists.
+## Backend and workspace boundaries
 
-This format is deliberately unchanged. Future validation/migration must preserve original data before replacement and explicitly test older payloads. Do not change storage keys or reinterpret completion histories as part of unrelated refactors.
+The standalone NestJS 11 modular monolith has configuration, database, auth, users and health modules. Prisma 7 uses the PostgreSQL adapter. The users service owns preferences and workspace settings. Controllers handle request DTOs and derive identity through the session guard. The database provider owns the Prisma client through composition and closes it through the Nest lifecycle. Modules wire dependencies. Controllers handle HTTP requests and delegate to services. The users service uses Prisma directly for cohesive, typed operations. Extract a repository when it would own a meaningful persistence boundary. Better Auth owns password hashing, identities and database sessions, with a browser cookie and signed bearer support for native clients. See the Stage 2 guide for setup and verification.
 
-## Future boundaries (not implemented)
+`UserPreference` has one row per account. `WorkspaceModule` has one row per account and stable module ID. The stored order is the submitted array order. Display labels and enabled flags are preferences. NestJS modules remain static capabilities. Each future product domain owns its own tables and logic and must enforce ownership independently of module visibility. A preference change never edits domain records. Today is a dashboard and has no module row.
 
-Introduce `apps/api` as a standalone NestJS 11 application with PostgreSQL, Prisma 7 and Better Auth. Use domain modules, service-owned business logic, controller/service/repository separation where appropriate, runtime validation, consistent errors, structured logging, unit/integration tests and OpenAPI. Establish authentication and user isolation before integrating user data.
+Preferences and modules return defaults before onboarding without writing workspace records. Preferences start at UTC, en-GB, GBP, system theme and Monday, with onboarding incomplete. All eight modules start enabled in the prototype order. Explicit edits persist independently. Completing onboarding fills missing defaults and records the first completion time in a transaction. This keeps onboarding state retryable and preserves choices made before completion. Reordering requires the full list, normalises labels before writing, and uses a transaction with a consistent row lock order. Concurrent replacements use the last committed complete list.
 
-Introduce TanStack Query when web/API integration begins. Add `packages/contracts` only for concrete API contract sharing. Keep persistence entities, domain models and public API contracts separate; never export Prisma models to clients. Add React Native/Expo/TypeScript in `apps/mobile` only at Stage 6, consuming the same independent API. Do not add microservices, Redis, event buses or other speculative infrastructure.
+The application factory wires Helmet, request IDs, CORS, bounded body parsers and the exception filter. Auth requests reach Better Auth ahead of Nest's JSON parser through a bridge that preserves the raw bytes within the same size limit. Both HTTP paths reject mixed credentials. Protected cookie writes require a trusted origin. Signed bearer-only requests can omit the origin. Better Auth uses the socket peer for its in-memory rate limiter. Forwarded headers do not establish identity or proxy trust. A shared structured logger records safe error categories, Prisma codes and request correlation without recording raw exceptions or credentials.
+
+Configuration parsing is a small typed boundary with no additional schema library. Tests cover invalid values and verify errors omit environment values. The workspaces use a shared ESLint and Prettier configuration. Nest's decorators retain runtime imports needed for dependency injection and DTO validation. The Stage 2 lint and format scripts target the API to avoid rewriting the frontend prototype.
+
+## Future integration
+
+Add `packages/contracts` only for concrete API contract sharing. Keep persistence entities, domain models and public API contracts separate; never export Prisma models to clients. Add React Native/Expo/TypeScript in `apps/mobile` only at Stage 6, consuming the same independent API. Do not add microservices, Redis, event buses or other speculative infrastructure.
+
+The web API client uses an environment-configured origin and credentialed requests. Mobile can later use Better Auth’s signed session token with platform secure storage and the same API.
+
+Before importing LocalStorage data, provide a user-initiated export and a preview of what will transfer. Keep the original payload and preserve dates, recurrence, parent links and per-occurrence/step completion history. Map records through domain-specific validators into the signed-in account. Make imports retryable without duplicates and distinguish confirmed user records from sample data. The prototype has no reliable sample provenance marker, so require user selection or confirmation rather than classifying records by their titles.
 
 ## Known debt
 

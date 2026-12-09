@@ -1,7 +1,7 @@
 import {usePlanner} from '../../shared/planner/context'
 import {useState} from 'react'
 import {checked,fmt,shift,short,week} from '../../shared/planner/model'
-import {Add,Card,Empty,Row,Segment,WeekStrip} from '../../shared/ui/planner-ui'
+import {Card,Empty,Row,Segment,WeekStrip} from '../../shared/ui/planner-ui'
 import {timeText} from '../calendar/schedule'
 export function Tasks(){
  const {data,day,edit,save,setData}=usePlanner()

@@ -1,0 +1,433 @@
+.account-card,
+.onboarding-card,
+.settings-page {
+  max-width: 680px;
+  margin-inline: auto;
+}
+.account-card {
+  max-width: 450px;
+}
+.account-card h1 {
+  margin-bottom: 18px;
+}
+.account-link {
+  margin-top: 20px;
+}
+.account-link a,
+.skip-link {
+  text-decoration: underline;
+}
+.feedback {
+  border-inline-start: 3px solid var(--blush);
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.feedback small {
+  display: block;
+  margin-top: 4px;
+}
+.loading-card {
+  min-height: 138px;
+}
+.skeleton {
+  height: 13px;
+  width: min(60%, 280px);
+  border-radius: 7px;
+  margin-top: 12px;
+  background: var(--soft);
+}
+.skeleton:last-child {
+  width: min(45%, 200px);
+}
+.navigation-announcement {
+  position: absolute;
+  top: 4px;
+  right: 16px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.skip-link {
+  position: absolute;
+  top: 0;
+  left: 12px;
+  z-index: 2;
+  padding: 8px;
+  background: var(--card);
+  transform: translateY(-110%);
+}
+.skip-link:focus {
+  transform: none;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.module-settings {
+  list-style: none;
+  padding: 0;
+}
+.module-setting {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(90px, 1.4fr) auto;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  padding: 7px 0;
+}
+.form .module-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.module-check input {
+  appearance: auto;
+  accent-color: var(--active);
+}
+.module-order {
+  display: flex;
+  gap: 3px;
+}
+.profile-details div {
+  display: grid;
+  grid-template-columns: minmax(65px, 1fr) 3fr;
+  gap: 10px;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.profile-details dt {
+  font-weight: 650;
+}
+.preview-notice,
+.workspace-notice {
+  margin-bottom: 12px;
+}
+.planner-preview {
+  min-width: 0;
+}
+button:disabled {
+  cursor: default;
+}
+.module-order button:disabled {
+  opacity: 0.45;
+}
+@media (max-width: 420px) {
+  .module-setting {
+    grid-template-columns: 1fr auto;
+  }
+  .module-setting > input {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+.onboarding-card {
+  max-width: 850px;
+  gap: 16px;
+  padding-bottom: 20px;
+}
+
+.onboarding-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  background: var(--paper-accent);
+  border-radius: 24px;
+  padding: 14px clamp(16px, 4vw, 34px);
+  gap: 10px;
+}
+
+.onboarding-intro h1 {
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  line-height: 1.05;
+}
+
+.onboarding-intro p {
+  margin-top: 8px;
+  color: var(--muted);
+}
+
+.onboarding-intro img {
+  width: clamp(88px, 17vw, 136px);
+  height: auto;
+}
+
+.module-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.form .module-choice {
+  position: relative;
+  min-width: 0;
+  padding: 13px 15px;
+  gap: 4px;
+  border-radius: 17px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: pointer;
+}
+
+.module-choice[data-tone='honey'] {
+  --module-color: var(--tint-honey);
+}
+.module-choice[data-tone='sky'] {
+  --module-color: var(--tint-sky);
+}
+.module-choice[data-tone='peach'] {
+  --module-color: var(--tint-peach);
+}
+.module-choice[data-tone='rose'] {
+  --module-color: var(--tint-rose);
+}
+.module-choice[data-tone='leaf'] {
+  --module-color: var(--tint-leaf);
+}
+.module-choice[data-tone='lilac'] {
+  --module-color: var(--tint-lilac);
+}
+
+.module-choice:has(input:checked) {
+  background: color-mix(in srgb, var(--module-color) 36%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--module-color) 57%, var(--muted));
+}
+
+.module-choice:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.module-choice-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+.module-icon,
+.module-selected {
+  display: grid;
+  place-items: center;
+}
+.module-icon {
+  width: 35px;
+  height: 35px;
+  border-radius: 12px;
+  background: var(--module-color);
+}
+.module-selected {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+}
+.module-choice:has(input:checked) .module-selected {
+  background: var(--active);
+  color: var(--on-active);
+  border-color: var(--active);
+}
+.module-choice strong {
+  font-size: 1rem;
+}
+.module-choice > span:last-child {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.83rem;
+}
+.onboarding-customize {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.onboarding-customize summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.onboarding-customize[open] .module-settings {
+  color: var(--ink);
+  margin-top: 8px;
+}
+.onboarding-footer {
+  display: grid;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.onboarding-footer button {
+  justify-content: center;
+  min-height: 46px;
+  border-radius: 24px;
+}
+.onboarding-signout {
+  justify-self: start;
+}
+.onboarding-signout .pill {
+  background: transparent;
+}
+
+@media (max-width: 530px) {
+  .form .module-choice {
+    padding: 10px;
+  }
+  .module-choice > span:last-child {
+    font-size: 0.77rem;
+  }
+}
+@media (max-width: 340px) {
+  .module-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.module-choice-input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.module-choice-input:disabled {
+  cursor: default;
+}
+
+.workspace-header {
+  gap: clamp(9px, 1.4vw, 20px);
+  border-bottom: 0;
+}
+
+.workspace-header .brand {
+  white-space: nowrap;
+}
+.workspace-header .mark {
+  border-radius: 11px;
+}
+
+.workspace-nav {
+  justify-content: start;
+  gap: 2px;
+  padding: 5px;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  justify-self: center;
+  overflow-x: auto;
+  border-radius: 27px;
+  background: var(--card);
+  scrollbar-width: thin;
+}
+
+.workspace-nav a {
+  --nav-accent: var(--tint-honey);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 20px;
+  padding: 7px 9px;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.workspace-nav a span {
+  max-width: 9ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.workspace-nav a svg {
+  flex: none;
+}
+.workspace-nav a[data-section='calendar'] {
+  --nav-accent: var(--tint-sky);
+}
+.workspace-nav a[data-section='groceries'] {
+  --nav-accent: var(--tint-peach);
+}
+.workspace-nav a[data-section='self-care'] {
+  --nav-accent: var(--tint-rose);
+}
+.workspace-nav a[data-section='fitness'] {
+  --nav-accent: var(--tint-leaf);
+}
+.workspace-nav a[data-section='notebook'],
+.workspace-nav a[data-section='rules'] {
+  --nav-accent: var(--tint-lilac);
+}
+.workspace-nav a.active,
+.workspace-nav a.active:hover {
+  background: var(--nav-accent) !important;
+  color: var(--ink) !important;
+}
+.workspace-nav a:not(.active):hover {
+  background: var(--soft);
+}
+.workspace-nav a:focus-visible {
+  outline-offset: -2px;
+}
+
+.workspace-tools {
+  gap: 3px;
+}
+.workspace-tools .round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: var(--card);
+}
+.workspace-tools .round:hover {
+  background: var(--paper-accent);
+}
+.workspace-tools .round[aria-disabled='true'],
+.workspace-tools .round:disabled {
+  opacity: 0.6;
+}
+.planner-search-results {
+  list-style: none;
+  padding: 0;
+}
+.planner-search-results a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 7px;
+  padding: 7px 9px;
+}
+.planner-search-results a:hover {
+  background: var(--soft);
+}
+
+@media (max-width: 1050px) {
+  .workspace-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-block: 12px 4px;
+  }
+  .workspace-tools {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .workspace-nav {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+@media (max-width: 430px) {
+  .workspace-header .brand {
+    font-size: 1.4rem;
+  }
+  .workspace-tools .round {
+    width: 32px;
+    height: 32px;
+  }
+}

@@ -2,15 +2,19 @@
 
 ## Stage 1 — Frontend foundation
 
-Implemented and checked: inspect prototype; record passing baseline; move web into npm workspaces; separate domain screens and shared context/UI; preserve existing model, persistence, assets and styles; add root dev/check/build/preview commands and project instructions. See [verification evidence and limits](STAGE-1.md). Interactive browser regression remains a review item; full production readiness is not claimed.
+Implemented and checked: inspect prototype; record passing baseline; move web into npm workspaces; separate domain screens and shared context/UI; preserve existing model, persistence, assets and styles; add root dev/check/build/preview commands and project instructions. See [verification evidence and limits](STAGE-1.md). Stage 1 was approved after manual frontend verification.
 
-## Stage 2 — Backend foundation (not started)
+## Stage 2 — Backend foundation
 
-Scaffold independent NestJS 11 API; configure PostgreSQL and Prisma 7; establish Better Auth and user isolation; configure runtime validation, error handling, structured logging and environment management; add unit/integration testing and OpenAPI infrastructure. Review authentication and local-data migration before integration.
+Implemented the standalone NestJS API, PostgreSQL/Prisma, Better Auth, validation, health checks, logging, development OpenAPI, and unit and integration tests. Added per-user preferences, ordered optional modules and onboarding completion. See the Stage 2 guide for verification and outstanding production work.
 
-## Stage 3 — Core domains (not started)
+## Stage 3A — Frontend account and workspace foundation
 
-Deliver database models, business logic, endpoints and frontend integration incrementally for tasks, calendar, routines, recurrence, completion tracking and Today aggregation. Introduce TanStack Query and concrete shared contracts when required.
+Browser routing, cookie authentication, onboarding, account preferences and workspace module settings are integrated with the Stage 2 API. Planner domains are read-only previews. Legacy browser payloads are left untouched. See the Stage 3A verification record.
+
+## Stage 3B — Core domains (not started)
+
+Deliver domain-specific models, APIs and frontend integration for tasks, calendar, routines, recurrence, completion tracking and Today aggregation. Introduce concrete contracts when needed.
 
 ## Stage 4 — Remaining domains (not started)
 
@@ -24,4 +28,4 @@ Complete integration testing, accessibility, security, deployment configuration 
 
 Introduce an Expo/React Native/TypeScript application consuming the existing API.
 
-Stop after Stage 1 for review. No API, database, mobile scaffold or contracts package has been created.
+Stage 3A stops here for review before Stage 3B.

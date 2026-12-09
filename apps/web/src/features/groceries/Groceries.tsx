@@ -1,6 +1,6 @@
 import {usePlanner} from '../../shared/planner/context'
 import {useState} from 'react'
-import {asDate,checked,fmt,make,shift,short,week} from '../../shared/planner/model'
+import {asDate,checked,fmt,make,shift,week} from '../../shared/planner/model'
 import {Add,Card,Empty,Row,WeekStrip} from '../../shared/ui/planner-ui'
 export function Groceries(){
  const {data,day,setData,edit,save}=usePlanner()

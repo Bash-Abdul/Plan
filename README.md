@@ -1,10 +1,10 @@
 # Dayfold
 
-A calm, general-purpose personal lifestyle planner. This npm workspaces monorepo contains the existing frontend prototype, reorganised for incremental development. Stage 1 adds foundations without changing the product design or introducing a backend.
+A calm, general-purpose personal lifestyle planner. This npm workspaces monorepo contains the planner frontend and a standalone API for authentication, user preferences and workspace settings.
 
 ## Development
 
-Use Node.js 22.12+ (Node 24 LTS recommended) and npm 10+. Verified with Node 24.21.0 and npm 11.19.0.
+Use Node.js 22.13+ on Node 22, or Node 24+ (Node 24 LTS recommended) and npm 10+. Verified with Node 24.21.0 and npm 11.19.0.
 
 ```sh
 npm ci
@@ -16,7 +16,7 @@ npm run preview
 
 Run these commands from the repository root. Vite normally serves development on http://localhost:5173 and preview on http://localhost:4173; it selects another port if occupied. Both servers bind to all interfaces, matching the prototype's development behaviour. `check` runs strict TypeScript checking; `build` also runs it before producing `apps/web/dist`. Preview requires a build and is for local verification.
 
-To target only the web app: `npm run build --workspace=@dayfold/web`. You can also run its scripts from `apps/web`. Install dependencies from the root and commit only the root lockfile. No environment variables or external services are needed.
+To target only the web app: `npm run build --workspace=@dayfold/web`. You can also run its scripts from `apps/web`. Install dependencies from the root and commit only the root lockfile. The web build is static. Sign-in and account settings require the API. Run `npm run lint` and `npm run format:check` for backend changes. Use `npm run format` to apply the API formatting rules.
 
 ## Layout
 
@@ -25,12 +25,33 @@ To target only the web app: `npm run build --workspace=@dayfold/web`. You can al
 - `apps/web/src/features`: domain screens and shared entry editor.
 - `apps/web/src/shared`: planner model, context and reusable UI.
 - `apps/web/src/styles` and `assets`: existing design and mascot.
-- `docs`: product, architecture, roadmap and Stage 1 verification record.
+- `apps/api`: NestJS API, Prisma schema and migrations, and API tests.
+- `docs`: product, architecture, roadmap and verification records.
 
-API, mobile and contracts directories are intentionally deferred until needed.
+## API development
 
-## Local data
+1. Copy `apps/api/.env.example` to `apps/api/.env`. Generate a secret with `openssl rand -hex 32` and use it as `BETTER_AUTH_SECRET`.
+2. Set `DAYFOLD_DB_PASSWORD` in your shell or in the root `.env` for Compose. Use the same password, URL-encoded if necessary, in the API's `DATABASE_URL`.
+3. Start PostgreSQL with `docker compose up -d --wait postgres`, then run `npm run db:migrate`.
+4. Run `npm run dev:api` or `npm run dev:all`. The default API port is 3000 and Swagger is at `/api/v1/docs` in development.
 
-Planner data stays in the browser's localStorage under `dayfold-planner-v2`. The key, JSON shape, completion keys and seed behaviour are unchanged. Keep the same browser profile and origin (scheme, hostname and port) to retain access to existing data. Moving source files does not migrate data between origins. There is no account, server backup, sync or user isolation yet. New browsers start with sample data.
+`npm run dev:web` is an alias for the web development server. `npm run check` and `npm run build` run both workspaces. `npm run db:generate` regenerates the Prisma client and `npm run db:deploy` applies committed migrations.
 
-See [Product](docs/PRODUCT.md), [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), and [Stage 1 assessment and verification](docs/STAGE-1.md).
+For tests, create a dedicated **local** PostgreSQL database ending in `_test`. Apply migrations to that database using `DATABASE_URL`, then run tests with that URL in `TEST_DATABASE_URL` and your normal development URL in `DATABASE_URL` (or leave `DATABASE_URL` unset):
+
+```sh
+DATABASE_URL="$TEST_DATABASE_URL" npm run db:deploy
+npm test
+```
+
+Export `TEST_DATABASE_URL` before running these commands. Tests reject the same database name as an explicitly configured `DATABASE_URL` and only clean up the accounts they create. See the Stage 2 guide for endpoint examples and deployment configuration.
+
+## Web routing and persistence
+
+The development web app defaults to the API at `http://localhost:3000`. Set `VITE_API_ORIGIN` to override it, and include the web origin in the API’s `WEB_ORIGINS`. Production builds default to a same-origin API under `/api/v1`. Builds targeting a separate origin require `VITE_API_ORIGIN` at build time.
+
+Serve application routes through `index.html` with the static assets at the site root. When hosting the API and web on one origin, route `/api/v1/*` to Nest before applying the SPA fallback. See the Stage 3A guide for hosting and browser test setup.
+
+PostgreSQL stores the account, preferences, workspace and onboarding state. Planner sections remain read-only until their APIs are integrated. The app leaves any existing `dayfold-planner-v2` payload in its original browser profile and origin.
+
+See [Product](docs/PRODUCT.md), [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Stage 2](docs/STAGE-2.md) and [Stage 3A](docs/STAGE-3A.md).

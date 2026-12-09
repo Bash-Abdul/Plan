@@ -1,7 +1,7 @@
 import {usePlanner} from '../../shared/planner/context'
 import {useState} from 'react'
-import {fmt,occurs,short,tally} from '../../shared/planner/model'
-import {Add,Card,Empty,Row,Segment,WeekStrip} from '../../shared/ui/planner-ui'
+import {fmt,occurs,tally} from '../../shared/planner/model'
+import {Card,Empty,Row,Segment,WeekStrip} from '../../shared/ui/planner-ui'
 export function SelfCare(){
  const {data,day,edit}=usePlanner()
  const [view,setView]=useState<'Routines'|'Products'>('Routines'),[all,setAll]=useState(false)
