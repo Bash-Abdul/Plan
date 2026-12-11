@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer'
 import {
+  IsBoolean,
   IsIn,
   IsObject,
   IsOptional,
@@ -29,6 +30,7 @@ export class WriteMoney {
   @IsOptional() @IsString() @MaxLength(60) category?: string | null
   @IsOptional() @IsString() @MaxLength(120) source?: string | null
   @Matches(DATE_PATTERN) declare date: string
+  @IsOptional() @IsBoolean() automaticPayment?: boolean
   @IsIn(CURRENCIES) declare currency: string
   @Matches(MINOR_PATTERN) declare amountMinor: string
   @IsOptional() @IsObject() @Type(() => RepeatInput) @ValidateNested() repeat?: RepeatInput | null

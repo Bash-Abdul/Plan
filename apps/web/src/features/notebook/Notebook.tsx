@@ -1,5 +1,6 @@
 import { Pencil, Search, X } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import type { FormEvent } from 'react'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
@@ -10,8 +11,13 @@ import type { NotebookSummary, NotePage } from './notebook-api'
 type Dialog = { label: string; path: string; title?: string; action: 'POST' | 'PUT' | 'DELETE' }
 
 export function Notebook() {
-  const [activeBook, selectBook] = useState<string>()
-  const [activePage, selectPage] = useState<string>()
+  const [params] = useSearchParams()
+  const [activeBook, selectBook] = useState<string | undefined>(
+    () => params.get('book') ?? undefined,
+  )
+  const [activePage, selectPage] = useState<string | undefined>(
+    () => params.get('page') ?? undefined,
+  )
   const searchInput = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [dirty, setDirty] = useState(false)
@@ -29,6 +35,7 @@ export function Notebook() {
   const page = usePlannerQuery<NotePage>('notebook', path, Boolean(book && pageId))
 
   const pageData = page.data
+  const review = usePlannerWrite('notebook')
 
   function leave(): boolean {
     return !dirty || window.confirm('Leave this page and discard unsaved changes?')
@@ -157,20 +164,68 @@ export function Notebook() {
             page.isPending ? (
               <Loading label="Opening page…" />
             ) : pageData ? (
-              <NoteEditor
-                key={pageId}
-                page={pageData}
-                path={path}
-                onDirty={setDirty}
-                onDelete={() =>
-                  setDialog({
-                    path,
-                    label: 'Delete page',
-                    title: pageData.title,
-                    action: 'DELETE',
-                  })
-                }
-              />
+              <div className="stack">
+                <NoteEditor
+                  key={pageId}
+                  page={pageData}
+                  path={path}
+                  onDirty={setDirty}
+                  onDelete={() =>
+                    setDialog({
+                      path,
+                      label: 'Delete page',
+                      title: pageData.title,
+                      action: 'DELETE',
+                    })
+                  }
+                />
+                <Card title="Review this page" className="planner-surface">
+                  <form
+                    className="form"
+                    key={path + ':' + (pageData.reviewDate ?? '')}
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      const value = new FormData(event.currentTarget).get('reviewDate')
+                      review.mutate({
+                        path: path + '/review',
+                        method: 'PATCH',
+                        body: { date: typeof value === 'string' && value ? value : null },
+                      })
+                    }}
+                  >
+                    <label>
+                      Review date (optional)
+                      <input
+                        name="reviewDate"
+                        type="date"
+                        defaultValue={pageData.reviewDate ?? ''}
+                      />
+                    </label>
+                    <div className="form-actions">
+                      {pageData.reviewDate && (
+                        <button
+                          type="button"
+                          className="pill"
+                          disabled={review.isPending}
+                          onClick={() =>
+                            review.mutate({
+                              path: path + '/review',
+                              method: 'PATCH',
+                              body: { completed: !pageData.reviewedAt },
+                            })
+                          }
+                        >
+                          {pageData.reviewedAt ? 'Reopen review' : 'Mark reviewed'}
+                        </button>
+                      )}
+                      <button className="pill" disabled={review.isPending}>
+                        Save review date
+                      </button>
+                    </div>
+                    {review.error && <ErrorNotice error={review.error} />}
+                  </form>
+                </Card>
+              </div>
             ) : (
               <RequestFailure error={page.error} retry={() => void page.refetch()} />
             )

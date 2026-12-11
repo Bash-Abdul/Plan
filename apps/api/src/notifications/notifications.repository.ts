@@ -18,9 +18,15 @@ export interface NotificationInput {
   moduleId: ReminderModule
 }
 
-export interface Notice extends Omit<NotificationInput, 'userId' | 'deliveryId' | 'moduleId'> {
+export interface Notice {
+  lines: string[]
+  title: string
+  source: ReminderSource | null
+  sourceId: string | null
+  occurrenceDate: string
+  target: string | null
   id: string
-  moduleId: ModuleIdentifier
+  moduleId: ModuleIdentifier | null
   createdAt: Date
   readAt: Date | null
 }
@@ -55,6 +61,32 @@ export class NotificationsRepository {
     })
   }
 
+  async createAutomatic(input: {
+    userId: string
+    key: string
+    title: string
+    sourceId: string | null
+    occurrenceDate: string
+    domain: ModuleIdentifier | null
+    href: string
+    lines?: string[]
+  }): Promise<void> {
+    const { userId, key, title, sourceId, occurrenceDate, domain, href } = input
+    await this.db.persistence.notification.createMany({
+      data: {
+        userId,
+        automaticKey: key,
+        title: title.slice(0, 120),
+        sourceId,
+        occurrenceDate,
+        moduleId: domain === 'self-care' ? 'self_care' : domain,
+        target: href,
+        lines: input.lines ?? [],
+      },
+      skipDuplicates: true,
+    })
+  }
+
   async page(
     userId: string,
     limit: number,
@@ -80,6 +112,8 @@ export class NotificationsRepository {
         occurrenceDate: true,
         moduleId: true,
         createdAt: true,
+        target: true,
+        lines: true,
         readAt: true,
       },
     })
@@ -101,32 +135,83 @@ export class NotificationsRepository {
   }
 
   async availableSources(userId: string, notices: Notice[]): Promise<Set<string>> {
-    const tasks = notices.filter((item) => item.source === 'task').map((item) => item.sourceId)
-    const events = notices.filter((item) => item.source === 'event').map((item) => item.sourceId)
-    const rules = notices.filter((item) => item.source === 'rule').map((item) => item.sourceId)
-    const workouts = notices
-      .filter((item) => item.source === 'workout')
-      .map((item) => item.sourceId)
+    const tasks = notices.flatMap((item) =>
+      item.sourceId && (item.source === 'task' || (item.target && item.moduleId === 'tasks'))
+        ? [item.sourceId]
+        : [],
+    )
+    const events = notices.flatMap((item) =>
+      item.sourceId && (item.source === 'event' || (item.target && item.moduleId === 'calendar'))
+        ? [item.sourceId]
+        : [],
+    )
+    const rules = notices.flatMap((item) =>
+      item.sourceId &&
+      (item.source === 'rule' ||
+        (item.target && (item.moduleId === 'rules' || item.moduleId === 'self-care')))
+        ? [item.sourceId]
+        : [],
+    )
+    const workouts = notices.flatMap((item) =>
+      item.sourceId && (item.source === 'workout' || (item.target && item.moduleId === 'fitness'))
+        ? [item.sourceId]
+        : [],
+    )
+    const targetIds = (moduleId: ModuleIdentifier) =>
+      notices.flatMap((item) =>
+        item.target && item.sourceId && item.moduleId === moduleId ? [item.sourceId] : [],
+      )
+    const bills = targetIds('money')
+    const reviews = targetIds('notebook')
+    const shopping = targetIds('groceries')
     const db = this.db.persistence
-    const [taskRows, eventRows, workoutRows, ruleRows] = await Promise.all([
-      tasks.length
-        ? db.task.findMany({ where: { userId, id: { in: tasks } }, select: { id: true } })
-        : [],
-      events.length
-        ? db.calendarEvent.findMany({ where: { userId, id: { in: events } }, select: { id: true } })
-        : [],
-      workouts.length
-        ? db.workoutPlan.findMany({ where: { userId, id: { in: workouts } }, select: { id: true } })
-        : [],
-      rules.length
-        ? db.rule.findMany({ where: { userId, id: { in: rules } }, select: { id: true } })
-        : [],
-    ])
+    const [taskRows, eventRows, workoutRows, ruleRows, billRows, reviewRows, shoppingRows] =
+      await Promise.all([
+        tasks.length
+          ? db.task.findMany({ where: { userId, id: { in: tasks } }, select: { id: true } })
+          : [],
+        events.length
+          ? db.calendarEvent.findMany({
+              where: { userId, id: { in: events } },
+              select: { id: true },
+            })
+          : [],
+        workouts.length
+          ? db.workoutPlan.findMany({
+              where: { userId, id: { in: workouts } },
+              select: { id: true },
+            })
+          : [],
+        rules.length
+          ? db.rule.findMany({ where: { userId, id: { in: rules } }, select: { id: true } })
+          : [],
+        bills.length
+          ? db.moneyEntry.findMany({
+              where: { userId, id: { in: bills }, retired: false },
+              select: { id: true },
+            })
+          : [],
+        reviews.length
+          ? db.notebookPage.findMany({
+              where: { notebook: { userId }, id: { in: reviews } },
+              select: { id: true },
+            })
+          : [],
+        shopping.length
+          ? db.groceryList.findMany({
+              where: { userId, id: { in: shopping } },
+              select: { id: true },
+            })
+          : [],
+      ])
     return new Set([
       ...workoutRows.map(({ id }) => 'workout:' + id),
       ...taskRows.map(({ id }) => 'task:' + id),
       ...eventRows.map(({ id }) => 'event:' + id),
       ...ruleRows.map(({ id }) => 'rule:' + id),
+      ...billRows.map(({ id }) => 'money:' + id),
+      ...reviewRows.map(({ id }) => 'notebook:' + id),
+      ...shoppingRows.map(({ id }) => 'groceries:' + id),
     ])
   }
 

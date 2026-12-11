@@ -1,4 +1,4 @@
-const apiOrigin =
+export const apiOrigin =
   import.meta.env.VITE_API_ORIGIN ||
   (import.meta.env.DEV ? 'http://localhost:3000' : window.location.origin)
 

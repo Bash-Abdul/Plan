@@ -43,6 +43,7 @@ export function GroceryEditor({ draft, close }: { draft: GroceryDraft; close: ()
             category: draft.item.category,
           }
         : {}),
+      ...(draft.kind === 'list' ? { scheduledDate: value('scheduledDate') || null } : {}),
       ...(draft.kind === 'meal' ? { date: value('date') || null, slot: value('slot') } : {}),
     }
     operation.mutate({ path, method: editing ? 'PUT' : 'POST', body }, { onSuccess: close })
@@ -65,6 +66,16 @@ export function GroceryEditor({ draft, close }: { draft: GroceryDraft; close: ()
               defaultValue={copy && draft.kind === 'list' ? record?.title + ' copy' : record?.title}
             />
           </label>
+          {draft.kind === 'list' && (
+            <label>
+              Shopping date (optional)
+              <input
+                type="date"
+                name="scheduledDate"
+                defaultValue={draft.copy ? '' : (draft.list?.scheduledDate ?? '')}
+              />
+            </label>
+          )}
           {draft.kind === 'item' && <QuantityInput quantity={draft.item.quantity} />}
           {draft.kind === 'meal' && (
             <>

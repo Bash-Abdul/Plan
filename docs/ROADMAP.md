@@ -24,6 +24,10 @@ PostgreSQL-backed jobs, an independent worker, account-security email, planner r
 
 Groceries, Self-care activities and check-ins, Fitness, Notebook and Money are now connected to PostgreSQL. Today combines scheduled meals, workout plans and check-ins with its existing planner projections. See the [Stage 4 engineering review](STAGE-4.md).
 
+## Stage 4B — Unified planning and proactive assistance
+
+Unified scheduling, deterministic assistance, briefings, Today insights and opt-in email and Web Push are tracked in the [Stage 4B engineering review](STAGE-4B-ASSISTANCE.md).
+
 ## Stage 5 — Production release (not started)
 
 Complete integration testing, accessibility, security, deployment configuration and operational readiness.
@@ -32,4 +36,4 @@ Complete integration testing, accessibility, security, deployment configuration 
 
 Introduce an Expo/React Native/TypeScript application consuming the existing API.
 
-Stage 4 stops here for review before Stage 5.
+Stage 4B stops here for review before Stage 5.

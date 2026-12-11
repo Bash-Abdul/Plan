@@ -10,11 +10,11 @@ const paymentFields = {
   source: true,
   currency: true,
   amountMinor: true,
-  entry: { select: { retired: true, kind: true } },
+  entry: { select: { retired: true, kind: true, automaticPayment: true, seriesId: true } },
 } as const
 type PaymentSnapshot = MoneyFields<bigint> & {
   entryId: string
-  entry: { retired: boolean; kind: MoneyKind }
+  entry: { retired: boolean; kind: MoneyKind; automaticPayment: boolean; seriesId: string | null }
 }
 type RecordInput = Omit<MoneyRecord, 'id' | 'retired'>
 interface PeriodRecords {
@@ -132,6 +132,50 @@ export class MoneyRepository {
       where: { entryId: { in: entryIds }, entry: { userId }, date: { gte: from, lt: to } },
       select: { entryId: true, date: true },
     })
+  }
+
+  async commitments(
+    userId: string,
+    from: string,
+    to: string,
+  ): Promise<{ schedules: MoneyRecord[]; payments: PaymentSnapshot[] }> {
+    const db = this.db.persistence
+    const date = { gte: from, lt: to }
+    const [schedules, payments] = await Promise.all([
+      db.moneyEntry.findMany({
+        where: {
+          userId,
+          kind: 'bill',
+          retired: false,
+          OR: [
+            { seriesId: null, date },
+            {
+              series: {
+                versions: {
+                  some: {
+                    startDate: { lt: to },
+                    effectiveOn: { lt: to },
+                    AND: [
+                      { OR: [{ endsBefore: null }, { endsBefore: { gt: from } }] },
+                      { OR: [{ until: null }, { until: { gte: from } }] },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+        },
+        orderBy: order,
+        take: 301,
+      }),
+      db.billPayment.findMany({
+        where: { date, entry: { userId, kind: 'bill' } },
+        orderBy: [{ date: 'asc' }, { entryId: 'asc' }],
+        take: 301,
+        select: paymentFields,
+      }),
+    ])
+    return { schedules, payments }
   }
 
   async period(userId: string, from: string, to: string, month?: string): Promise<PeriodRecords> {

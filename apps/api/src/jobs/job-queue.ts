@@ -97,6 +97,7 @@ export class JobQueue implements OnModuleInit, BeforeApplicationShutdown {
 
   async scheduleSweep(): Promise<void> {
     await this.boss.schedule('reminder-sweep', '* * * * *', {}, { tz: 'UTC' })
+    await this.boss.schedule('assistance-sweep', '*/5 * * * *', {}, { tz: 'UTC' })
   }
 
   async beforeApplicationShutdown(): Promise<void> {

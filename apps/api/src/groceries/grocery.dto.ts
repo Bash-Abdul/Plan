@@ -41,3 +41,7 @@ export class WriteMeal extends GroceryTitle {
   @IsString() @MaxLength(50) declare slot: string
   @IsOptional() @Matches(DATE_PATTERN) date?: string | null
 }
+
+export class WriteShoppingList extends GroceryTitle {
+  @IsOptional() @Matches(DATE_PATTERN) scheduledDate?: string | null
+}

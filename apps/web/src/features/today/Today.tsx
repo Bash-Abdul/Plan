@@ -7,6 +7,8 @@ import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queri
 import { asDate, shift } from '../../shared/planner/model'
 import { PlannerWeek, usePlannerDate } from '../../shared/planner/planner-date'
 import { Add, Bar, Card, Empty, Toggle } from '../../shared/ui/planner-ui'
+import type { SchedulePage } from '../calendar/schedule-api'
+import { activityLabels, scheduledTaskToggle } from '../calendar/schedule-api'
 import type { CalendarEvent } from '../calendar/calendar-api'
 import { holidaysInRange, readHolidayRegion } from '../calendar/calendar-holidays'
 import { calendarDayHref, calendarList } from '../calendar/calendar-list'
@@ -22,6 +24,7 @@ import { TaskEditor } from '../tasks/task-editor'
 import { TaskRow } from '../tasks/task-row'
 import { useModules } from '../workspace/workspace-api'
 import { useWorkspace } from '../workspace/workspace-context'
+import { TodayInsights } from './today-insights'
 import { TodayReminders } from './today-reminders'
 import './today.css'
 
@@ -70,6 +73,10 @@ export function Today() {
   const modules = useModules(account.id).data?.modules ?? []
   const [draft, setDraft] = useState<Draft>()
   const query = usePlannerQuery<Dashboard>('today', '/today?date=' + date.day)
+  const unified = usePlannerQuery<SchedulePage>(
+    'schedule',
+    '/schedule?' + new URLSearchParams({ from: date.day, to: shift(date.day, 1) }),
+  )
   const save = usePlannerWrite('tasks')
   const training = usePlannerWrite('fitness')
   const ruleWrite = usePlannerWrite('routines')
@@ -111,7 +118,28 @@ export function Today() {
   const workouts = enabled.includes('fitness') ? (data?.workouts ?? []) : []
   const meals = enabled.includes('groceries') ? (data?.meals ?? []) : []
   const checkIn = showRoutines ? data?.checkIn : null
+  const extraActivities = (unified.data?.items ?? []).filter(
+    ({ kind }) =>
+      kind === 'bill' ||
+      kind === 'review' ||
+      kind === 'shopping' ||
+      kind === 'commitment' ||
+      kind === 'activity' ||
+      kind === 'deadline',
+  )
   const schedule = [
+    ...extraActivities.map((entry) => ({
+      key: entry.key,
+      title: activityLabels[entry.kind] + ' · ' + entry.title,
+      time: entry.time,
+      kind: 'projection' as const,
+      done: entry.state === 'completed' || entry.state === 'paid',
+      href: entry.href,
+      toggle: entry.actions.includes('toggle-task')
+        ? () => save.mutate(scheduledTaskToggle(entry))
+        : undefined,
+      busy: save.isPending,
+    })),
     ...(showTasks
       ? (data?.tasks ?? [])
           .filter((task) => task.scheduledDate === date.day)
@@ -264,6 +292,7 @@ export function Today() {
         </div>
       </section>
       <PlannerWeek {...date} />
+      {date.day === date.today && <TodayInsights />}
       {query.isFetching && !data && <Loading label="Loading your day…" />}
       {query.error &&
         (data ? (
@@ -362,7 +391,13 @@ export function Today() {
                 className="agenda-card"
                 action={showTasks && <Add label="+ Add task" onClick={() => setDraft({})} />}
               >
-                {!schedule.length && <Empty>No scheduled activities.</Empty>}
+                {unified.error && (
+                  <ErrorNotice
+                    error={unified.error}
+                    message="Some scheduled activities could not be loaded."
+                  />
+                )}
+                {!schedule.length && !unified.isPending && <Empty>No scheduled activities.</Empty>}
                 {schedule.map((item) => {
                   const time =
                     item.kind === 'meal'

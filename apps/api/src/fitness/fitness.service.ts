@@ -34,6 +34,16 @@ export class FitnessService {
     return this.repository.dailyWorkouts(userId, requireDate(date))
   }
 
+  async scheduled(
+    userId: string,
+    from: string,
+    to: string,
+  ): Promise<{ items: WorkoutPlan[]; truncated: boolean }> {
+    requireRange(from, to)
+    const plans = await this.repository.scheduled(userId, from, to)
+    return { items: plans.slice(0, 300), truncated: plans.length > 300 }
+  }
+
   async plan(userId: string, id: string): Promise<WorkoutPlan> {
     const result = await this.repository.plan(userId, id)
     if (!result) throw new NotFoundException('Workout plan not found')

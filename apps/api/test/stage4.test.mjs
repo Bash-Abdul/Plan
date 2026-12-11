@@ -1,14 +1,19 @@
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createECDH, randomBytes, randomUUID } from 'node:crypto'
 import request from 'supertest'
+import { jest } from '@jest/globals'
 import { createApp } from '../dist/app.js'
 import { RemindersService } from '../dist/reminders/reminders.service.js'
 import { Database } from '../dist/database/database.service.js'
+import { PushTransport } from '../dist/push/push-transport.js'
+import { EmailTransport } from '../dist/email/email-transport.js'
+import { AssistanceService } from '../dist/assistance/assistance.service.js'
 
 const origin = 'http://localhost:5173'
 let app
 let http
 let a
 let b
+let assistanceAccount
 
 beforeAll(async () => {
   const target = new URL(process.env.TEST_DATABASE_URL ?? 'file:///missing')
@@ -21,6 +26,8 @@ beforeAll(async () => {
     (process.env.DATABASE_URL && new URL(process.env.DATABASE_URL).pathname === target.pathname)
   )
     throw new Error('Use a dedicated local PostgreSQL test database')
+  const vapid = createECDH('prime256v1')
+  vapid.generateKeys()
   Object.assign(process.env, {
     DATABASE_URL: target.href,
     BETTER_AUTH_URL: 'http://localhost:3000',
@@ -28,6 +35,12 @@ beforeAll(async () => {
     WEB_ORIGINS: origin,
     WEB_APP_ORIGIN: origin,
     EMAIL_PROVIDER: 'capture',
+    WEB_PUSH_SUBJECT: 'mailto:test@example.invalid',
+    WEB_PUSH_PUBLIC_KEY: vapid.getPublicKey().toString('base64url'),
+    WEB_PUSH_PRIVATE_KEY: Buffer.from(
+      vapid.getPrivateKey().toString('hex').padStart(64, '0'),
+      'hex',
+    ).toString('base64url'),
     LOG_LEVEL: 'silent',
   })
   app = await createApp()
@@ -35,14 +48,15 @@ beforeAll(async () => {
   http = request(app.getHttpServer())
   a = await register()
   b = await register()
+  assistanceAccount = await register()
 })
 
 afterAll(async () => {
   if (!app) return
   try {
-    await app
-      .get(Database)
-      .client.user.deleteMany({ where: { id: { in: [a?.id, b?.id].filter(Boolean) } } })
+    await app.get(Database).client.user.deleteMany({
+      where: { id: { in: [a?.id, b?.id, assistanceAccount?.id].filter(Boolean) } },
+    })
   } finally {
     await app.close()
   }
@@ -836,4 +850,539 @@ test('income source is stored separately from spending categories', async () => 
   ).body
   expect(result.entries).toMatchObject([{ ...data, category: null }])
   expect(result.spending).toEqual([])
+})
+
+test('unified schedule keeps dated milestones, owners and canonical completion', async () => {
+  const owner = { Cookie: a.cookie, Origin: origin }
+  const other = { Cookie: b.cookie, Origin: origin }
+  const api = '/api/v1'
+  const from = '2043-06-14'
+  const to = '2043-06-18'
+  const post = async (path, data, code = 201) =>
+    (
+      await http
+        .post(api + path)
+        .set(owner)
+        .send(data)
+        .expect(code)
+    ).body
+  const url = api + '/schedule?from=' + from + '&to=' + to
+  const read = async () => (await http.get(url).set(owner).expect(200)).body.items
+  const task = await post('/tasks', {
+    title: 'Send forms',
+    scheduledDate: from,
+    deadline: '2043-06-16',
+  })
+  const unscheduled = await post('/tasks', { title: 'Whenever' })
+  const repeating = await post('/tasks', {
+    title: 'Outside-range start',
+    scheduledDate: '2043-06-12',
+    deadline: '2043-06-14',
+    repeat: { frequency: 'daily', until: '2043-06-12' },
+  })
+  const workout = await post('/fitness/plans', {
+    title: 'Strength',
+    date: from,
+    time: '09:30',
+    duration: 30,
+  })
+  const routine = await post('/rules', {
+    title: 'Morning reset',
+    kind: 'routine',
+    startDate: from,
+    repeat: { frequency: 'daily', until: from },
+    steps: [{ label: 'Stretch', note: 'Gently' }],
+  })
+  const commitment = await post('/rules', {
+    title: 'Call home',
+    kind: 'commitment',
+    startDate: from,
+  })
+  const list = await post('/groceries/lists', { title: 'Weekly shop', scheduledDate: from })
+  const book = await post('/notebooks', { title: 'Plans' })
+  const page = await post('/notebooks/' + book.id + '/pages', { title: 'Review budget' })
+  const review = api + '/notebooks/' + book.id + '/pages/' + page.id + '/review'
+  await http.patch(review).set(other).send({ date: from }).expect(404)
+  await http.patch(review).set(owner).send({ date: from }).expect(204)
+  await post(
+    '/money/entries',
+    {
+      title: 'Membership',
+      kind: 'bill',
+      date: from,
+      amountMinor: '1200',
+      currency: 'GBP',
+      automaticPayment: true,
+      repeat: { frequency: 'weekly' },
+    },
+    204,
+  )
+
+  const result = await read()
+  expect(
+    result
+      .filter(({ sourceId }) => sourceId === task.id)
+      .map(({ kind, date, time }) => [kind, date, time]),
+  ).toEqual([
+    ['task', from, null],
+    ['deadline', '2043-06-16', null],
+  ])
+  expect(result.find(({ sourceId }) => sourceId === repeating.id)).toMatchObject({
+    kind: 'deadline',
+    date: from,
+    occurrenceDate: '2043-06-12',
+    state: 'open',
+  })
+  expect(result.some(({ sourceId }) => sourceId === unscheduled.id)).toBe(false)
+  expect(result.find(({ sourceId }) => sourceId === workout.id)).toMatchObject({
+    kind: 'workout',
+    time: '09:30',
+  })
+  expect(result.find(({ sourceId }) => sourceId === routine.id)).toMatchObject({
+    kind: 'routine',
+    progress: { completed: 0, total: 1 },
+  })
+  expect(result.find(({ sourceId }) => sourceId === commitment.id)).toMatchObject({
+    domain: 'rules',
+    time: null,
+  })
+  expect(result.find(({ sourceId }) => sourceId === list.id)).toMatchObject({
+    kind: 'shopping',
+    time: null,
+  })
+  expect(result.find(({ sourceId }) => sourceId === page.id)).toMatchObject({
+    kind: 'review',
+    time: null,
+  })
+  expect(result.find(({ kind }) => kind === 'bill')).toMatchObject({
+    state: 'expected',
+    payment: { amountMinor: '1200', currency: 'GBP', automatic: true },
+  })
+  expect((await http.get(url).set(other).expect(200)).body.items).toEqual([])
+
+  await http
+    .put(api + '/tasks/' + task.id + '/completion')
+    .set(owner)
+    .send({ completed: true })
+    .expect(200)
+  await http.patch(review).set(owner).send({ completed: true }).expect(204)
+  await http
+    .delete(api + '/fitness/plans/' + workout.id)
+    .set(owner)
+    .expect(204)
+  const changed = await read()
+  expect(
+    changed
+      .filter(({ sourceId }) => sourceId === task.id)
+      .every(({ state }) => state === 'completed'),
+  ).toBe(true)
+  expect(changed.find(({ sourceId }) => sourceId === page.id).state).toBe('completed')
+  expect(changed.some(({ sourceId }) => sourceId === workout.id)).toBe(false)
+})
+
+test('assistance preferences preserve account isolation and require explicit external consent', async () => {
+  const path = '/api/v1/assistance/preferences'
+  const owner = { Cookie: a.cookie, Origin: origin }
+  const other = { Cookie: b.cookie, Origin: origin }
+  await http.get(path).expect(401)
+  const { body: defaults } = await http.get(path).set(owner).expect(200)
+  expect(defaults).toMatchObject({ enabled: false, level: 'balanced', email: false, push: false })
+  await http
+    .put(path)
+    .set(owner)
+    .send({ ...defaults, quietStart: '23:00' })
+    .expect(400)
+  await http
+    .put(path)
+    .set(owner)
+    .send({ ...defaults, domains: ['calendar', 'calendar'] })
+    .expect(400)
+  const prefs = {
+    ...defaults,
+    enabled: true,
+    level: 'essential',
+    quietStart: '22:00',
+    quietEnd: '07:00',
+    domains: ['tasks'],
+  }
+  expect((await http.put(path).set(owner).send(prefs).expect(200)).body).toEqual(prefs)
+  expect((await http.get(path).set(other).expect(200)).body.enabled).toBe(false)
+  await http.put('/api/v1/users/me/onboarding').set(other).expect(200)
+  expect((await http.get(path).set(other).expect(200)).body).toMatchObject({
+    enabled: true,
+    level: 'balanced',
+    morningAt: '08:00',
+    eveningAt: '20:00',
+    weeklyDay: 0,
+    weeklyAt: '18:00',
+    inApp: true,
+    email: false,
+    push: false,
+  })
+  expect((await http.get(path).set(owner).expect(200)).body).toEqual(prefs)
+})
+
+test('automatic deadline notices honour quiet hours, completion and concurrent deduplication', async () => {
+  const account = assistanceAccount
+  const owner = { Cookie: account.cookie, Origin: origin }
+  const other = { Cookie: b.cookie, Origin: origin }
+  const api = '/api/v1'
+  const path = api + '/assistance/preferences'
+  const { body: settings } = await http.get(path).set(owner).expect(200)
+  await http
+    .put(path)
+    .set(owner)
+    .send({
+      ...settings,
+      inApp: true,
+      enabled: true,
+      level: 'essential',
+      domains: ['tasks'],
+      quietStart: '08:00',
+      quietEnd: '09:00',
+    })
+    .expect(200)
+  const due = '2090-05-10'
+  const { body: task } = await http
+    .post(api + '/tasks')
+    .set(owner)
+    .send({ title: 'Submit the form', deadline: due })
+    .expect(201)
+  const { body: finished } = await http
+    .post(api + '/tasks')
+    .set(owner)
+    .send({ title: 'Already submitted', deadline: due })
+    .expect(201)
+  await http
+    .put(api + '/tasks/' + finished.id + '/completion')
+    .set(owner)
+    .send({ completed: true })
+    .expect(200)
+  await http.get(api + '/assistance/insights').expect(401)
+  const insights = async (headers) =>
+    (
+      await http
+        .get(api + '/assistance/insights')
+        .set(headers)
+        .expect(200)
+    ).body.items
+  const otherBefore = await insights(other)
+  const { body: oldTask } = await http
+    .post(api + '/tasks')
+    .set(owner)
+    .send({ title: 'An unresolved task', deadline: '2020-01-01' })
+    .expect(201)
+  expect((await insights(owner)).map(({ kind }) => kind)).toContain('overdue-tasks')
+  expect(await insights(other)).toEqual(otherBefore)
+  await http
+    .put(api + '/tasks/' + oldTask.id + '/completion')
+    .set(owner)
+    .send({ completed: true })
+    .expect(200)
+  expect((await insights(owner)).map(({ kind }) => kind)).not.toContain('overdue-tasks')
+  const service = app.get(AssistanceService)
+  const inbox = async (headers) =>
+    (
+      await http
+        .get(api + '/notifications')
+        .set(headers)
+        .expect(200)
+    ).body.items
+  await service.deliver(account.id, new Date(due + 'T08:30Z'))
+  expect((await inbox(owner)).some(({ title }) => title.includes('Submit the form'))).toBe(false)
+  const later = new Date(due + 'T10:00Z')
+  await Promise.all([service.deliver(account.id, later), service.deliver(account.id, later)])
+  const notices = await inbox(owner)
+  expect(notices.filter(({ title }) => title === 'Due today: Submit the form')).toHaveLength(1)
+  expect(notices.find(({ title }) => title === 'Due today: Submit the form').href).toContain(
+    task.id,
+  )
+  expect(notices.some(({ title }) => title.includes('Already submitted'))).toBe(false)
+  expect((await inbox(other)).some(({ title }) => title.includes('Submit the form'))).toBe(false)
+  await http
+    .delete(api + '/tasks/' + task.id)
+    .set(owner)
+    .expect(204)
+  expect(
+    (await inbox(owner)).find(({ title }) => title === 'Due today: Submit the form').href,
+  ).toBeUndefined()
+})
+
+test('a morning briefing uses enabled planner domains and reaches each opted-in channel once', async () => {
+  const account = assistanceAccount
+  const owner = { Cookie: account.cookie, Origin: origin }
+  const api = '/api/v1'
+  const path = api + '/assistance/preferences'
+  const { body: settings } = await http.get(path).set(owner).expect(200)
+  await http
+    .put(path)
+    .set(owner)
+    .send({
+      ...settings,
+      enabled: true,
+      email: true,
+      level: 'balanced',
+      quietStart: null,
+      quietEnd: null,
+      domains: ['tasks'],
+    })
+    .expect(200)
+  const day = '2090-05-20'
+  await http
+    .post(api + '/tasks')
+    .set(owner)
+    .send({ title: 'Private task title', scheduledDate: day })
+    .expect(201)
+  await http
+    .post(api + '/groceries/lists')
+    .set(owner)
+    .send({ title: 'Private shopping list', scheduledDate: day })
+    .expect(201)
+  const db = app.get(Database).client
+  const user = await db.user.update({
+    where: { id: account.id },
+    data: { emailVerified: true },
+  })
+  const service = app.get(AssistanceService)
+  const now = new Date(day + 'T08:15Z')
+  await Promise.all([service.deliver(account.id, now), service.deliver(account.id, now)])
+  const { body: inbox } = await http
+    .get(api + '/notifications')
+    .set(owner)
+    .expect(200)
+  const messages = inbox.items.filter(({ title }) => title === 'Your morning briefing')
+  expect(messages).toHaveLength(1)
+  expect(messages[0].lines).toEqual(['On your plan today: 1 task'])
+  const dispatches = await db.assistanceDispatch.findMany({ where: { userId: account.id } })
+  expect(dispatches).toHaveLength(1)
+  await service.deliverEmail(dispatches[0].id, false, now)
+  await service.deliverEmail(dispatches[0].id, false, now)
+  const mail = app
+    .get(EmailTransport)
+    .testMessages()
+    .filter(({ to, key }) => to === user.email && key.startsWith('assistance/'))
+  expect(mail).toHaveLength(1)
+  expect(mail[0].html).toContain('On your plan today: 1 task')
+  expect(mail[0].text).toContain('/settings/notifications')
+  expect(mail[0].text).not.toContain('Private task title')
+  expect(mail[0].text).not.toContain('Private shopping list')
+})
+
+test('browser subscriptions are account-owned and one push is sent per active device', async () => {
+  const account = assistanceAccount
+  const owner = { Cookie: account.cookie, Origin: origin }
+  const other = { Cookie: b.cookie, Origin: origin }
+  const api = '/api/v1'
+  const root = api + '/push'
+  const subscriptions = root + '/subscriptions'
+  const clock = new Date()
+  const day = clock.toISOString().slice(0, 10)
+  const now = new Date(day + 'T12:00Z')
+  const deviceKeys = createECDH('prime256v1')
+  deviceKeys.generateKeys()
+  const input = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/' + randomUUID(),
+    expirationTime: null,
+    auth: randomBytes(16).toString('base64url'),
+    p256dh: deviceKeys.getPublicKey().toString('base64url'),
+  }
+  await http.get(root + '/configuration').expect(401)
+  const { body: config } = await http
+    .get(root + '/configuration')
+    .set(owner)
+    .expect(200)
+  expect(Object.keys(config)).toEqual(['publicKey'])
+  await http
+    .post(subscriptions)
+    .set(owner)
+    .send({ ...input, endpoint: 'https://fcm.googleapis.com.example.invalid/abc' })
+    .expect(400)
+  await http
+    .post(subscriptions)
+    .set(owner)
+    .send({ ...input, expirationTime: 1 })
+    .expect(400)
+  const {
+    body: { id },
+  } = await http.post(subscriptions).set(owner).send(input).expect(201)
+  await http
+    .delete(subscriptions + '/' + id)
+    .set(other)
+    .expect(204)
+  expect(
+    (
+      await http
+        .get(subscriptions + '/' + id)
+        .set(owner)
+        .expect(200)
+    ).body.registered,
+  ).toBe(true)
+  expect(
+    (
+      await http
+        .get(subscriptions + '/' + id)
+        .set(other)
+        .expect(200)
+    ).body.registered,
+  ).toBe(false)
+  await http.post(subscriptions).set(other).send(input).expect(409)
+  await http
+    .post(subscriptions)
+    .set(owner)
+    .send({
+      ...input,
+      endpoint: 'https://updates.push.services.mozilla.com/wpush/v2/' + randomUUID(),
+    })
+    .expect(201)
+
+  const { body: invalid } = await http
+    .post(subscriptions)
+    .set(owner)
+    .send({
+      ...input,
+      endpoint: 'https://web.push.apple.com/' + randomUUID(),
+    })
+    .expect(201)
+
+  const path = api + '/assistance/preferences'
+  const { body: settings } = await http.get(path).set(owner).expect(200)
+  await http
+    .put(path)
+    .set(owner)
+    .send({
+      ...settings,
+      enabled: true,
+      inApp: false,
+      email: false,
+      push: true,
+      level: 'essential',
+      quietStart: null,
+      quietEnd: null,
+    })
+    .expect(200)
+  const { body: task } = await http
+    .post(api + '/tasks')
+    .set(owner)
+    .send({
+      title: 'A private push task',
+      deadline: day,
+    })
+    .expect(201)
+  const service = app.get(AssistanceService)
+  await service.deliver(account.id, now)
+  const db = app.get(Database).client
+  const record = await db.assistanceDispatch.findFirstOrThrow({
+    where: {
+      userId: account.id,
+      channel: 'push',
+      key: { startsWith: 'deadline-today:' + task.id },
+    },
+  })
+  const transport = app.get(PushTransport)
+  const send = transport.send.bind(transport)
+  let shouldRetry = true
+  const mock = jest.spyOn(transport, 'send').mockImplementation((device, dispatchId, ttl) => {
+    if (device.id === invalid.id) return Promise.resolve('invalid')
+    if (device.id === id && shouldRetry) {
+      shouldRetry = false
+      return Promise.resolve('retry')
+    }
+    return send(device, dispatchId, ttl)
+  })
+  try {
+    await expect(service.deliverPush(record.id, false, now)).rejects.toThrow(
+      'temporarily unavailable',
+    )
+    await service.deliverPush(record.id, false, now)
+    await service.deliverPush(record.id, false, now)
+  } finally {
+    mock.mockRestore()
+  }
+  expect(
+    (
+      await http
+        .get(subscriptions + '/' + invalid.id)
+        .set(owner)
+        .expect(200)
+    ).body.registered,
+  ).toBe(false)
+  const sent = transport.testMessages().filter(({ dispatchId }) => dispatchId === record.id)
+  expect(sent).toHaveLength(2)
+  expect(new Set(sent.map(({ deviceId }) => deviceId)).size).toBe(2)
+  expect((await service.pushNotice(account.id, record.id, now)).href).toContain(task.id)
+  await http
+    .get(api + '/assistance/push/notice/' + record.id)
+    .set(other)
+    .expect(404)
+  await http
+    .put(api + '/tasks/' + task.id + '/completion')
+    .set(owner)
+    .send({ completed: true })
+    .expect(200)
+  await expect(service.pushNotice(account.id, record.id, now)).rejects.toThrow(
+    'Notification unavailable',
+  )
+  await http
+    .delete(subscriptions + '/' + id)
+    .set(owner)
+    .expect(204)
+  expect(
+    (
+      await http
+        .get(subscriptions + '/' + id)
+        .set(owner)
+        .expect(200)
+    ).body.registered,
+  ).toBe(false)
+})
+
+test('a manual reminder suppresses only the equivalent automatic workout alert', async () => {
+  const account = assistanceAccount
+  const owner = { Cookie: account.cookie, Origin: origin }
+  const api = '/api/v1'
+  const path = api + '/assistance/preferences'
+  const { body: settings } = await http.get(path).set(owner).expect(200)
+  await http
+    .put(path)
+    .set(owner)
+    .send({
+      ...settings,
+      enabled: true,
+      inApp: true,
+      email: false,
+      push: false,
+      level: 'balanced',
+      domains: ['fitness'],
+      quietStart: null,
+      quietEnd: null,
+    })
+    .expect(200)
+  const day = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  const create = async (title) =>
+    (
+      await http
+        .post(api + '/fitness/plans')
+        .set(owner)
+        .send({ title, date: day, time: '12:00', duration: 30 })
+        .expect(201)
+    ).body
+  const duplicate = await create('Manually scheduled workout')
+  const separate = await create('Workout with a later manual alert')
+  for (const [plan, offsetMinutes] of [
+    [duplicate, 30],
+    [separate, 10],
+  ]) {
+    await http
+      .post(api + '/reminders')
+      .set(owner)
+      .send({ source: 'workout', sourceId: plan.id, offsetMinutes, inApp: true, email: false })
+      .expect(201)
+  }
+  await app.get(AssistanceService).deliver(account.id, new Date(day + 'T11:32Z'))
+  const { body: inbox } = await http
+    .get(api + '/notifications')
+    .set(owner)
+    .expect(200)
+  expect(inbox.items.map(({ title }) => title)).toContain('Coming up: ' + separate.title)
+  expect(inbox.items.map(({ title }) => title)).not.toContain('Coming up: ' + duplicate.title)
 })

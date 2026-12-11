@@ -38,6 +38,9 @@ model User {
   reminders Reminder[]
   notifications Notification[]
   notificationSettings NotificationPreference?
+  assistanceSettings AssistancePreference?
+  assistanceDispatches AssistanceDispatch[]
+  pushDevices PushDevice[]
 }
 
 model Session {
@@ -379,16 +382,20 @@ model Notification {
   id String @id @default(uuid()) @db.Uuid
   userId String
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  deliveryId String @unique @db.Uuid
-  delivery ReminderDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  deliveryId String? @unique @db.Uuid
+  delivery ReminderDelivery? @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
   title String @db.VarChar(120)
-  source ReminderSource
-  sourceId String @db.Uuid
+  source ReminderSource?
+  sourceId String? @db.Uuid
   occurrenceDate String @db.VarChar(10)
-  moduleId ModuleId
+  moduleId ModuleId?
+  automaticKey String?
+  lines String[] @default([])
+  target String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   readAt DateTime? @db.Timestamptz(3)
 
+  @@unique([userId, automaticKey])
   @@index([userId, createdAt, id])
   @@index([userId, readAt])
 }
@@ -418,9 +425,11 @@ model GroceryList {
   userId String
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   title String @db.VarChar(120)
+  scheduledDate String? @db.VarChar(10)
   createdAt DateTime @default(now())
   items GroceryItem[]
   @@index([userId, createdAt, id])
+  @@index([userId, scheduledDate, id])
 }
 
 model GroceryItem {
@@ -533,9 +542,12 @@ model NotebookPage {
   document String
   searchText String
   revision Int @default(1)
+  reviewDate String? @db.VarChar(10)
+  reviewedAt DateTime? @db.Timestamptz(3)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([notebookId, createdAt, id])
+  @@index([notebookId, reviewDate, id])
 }
 
 enum MoneyKind {
@@ -555,6 +567,7 @@ model MoneyEntry {
   date        String @db.VarChar(10)
   currency    String @db.Char(3)
   amountMinor BigInt
+  automaticPayment Boolean @default(false)
   seriesId    String? @unique @db.Uuid
   series      PlannerSeries? @relation(fields: [seriesId], references: [id], onDelete: Cascade)
   retired     Boolean @default(false)
@@ -584,4 +597,68 @@ model MoneyBudget {
   amountMinor BigInt
 
   @@id([userId, month, currency])
+}
+
+model AssistancePreference {
+  userId     String @id
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabled    Boolean @default(true)
+  level      String @default("balanced") @db.VarChar(12)
+  frequency  String @default("as-needed") @db.VarChar(12)
+  domains    String[] @default(["tasks", "calendar", "groceries", "self-care", "fitness", "notebook", "money", "rules"])
+  morningAt  String? @db.VarChar(5)
+  eveningAt  String? @db.VarChar(5)
+  weeklyDay  Int @default(0)
+  weeklyAt   String? @db.VarChar(5)
+  monthly    Boolean @default(true)
+  checkInAt  String? @default("19:00") @db.VarChar(5)
+  stockThreshold Int? @default(1)
+  quietStart String? @db.VarChar(5)
+  quietEnd   String? @db.VarChar(5)
+  inApp      Boolean @default(true)
+  email      Boolean @default(false)
+  emailBriefings Boolean @default(true)
+  emailDeadlines Boolean @default(true)
+  emailPayments Boolean @default(true)
+  push       Boolean @default(false)
+  scanAt     DateTime? @db.Timestamptz(3)
+
+  @@index([scanAt, userId])
+}
+
+model AssistanceDispatch {
+  id         String @id @default(uuid()) @db.Uuid
+  userId     String
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key        String
+  channel    String @db.VarChar(5)
+  expiresAt  DateTime @db.Timestamptz(3)
+  finishedAt DateTime? @db.Timestamptz(3)
+  pushReceipts PushReceipt[]
+
+  @@unique([userId, key, channel])
+  @@index([expiresAt])
+}
+
+model PushDevice {
+  id        String @id @db.VarChar(64)
+  userId    String
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String
+  auth      String @db.VarChar(22)
+  p256dh    String @db.VarChar(87)
+  expiresAt DateTime @db.Timestamptz(3)
+  receipts  PushReceipt[]
+
+  @@index([userId, expiresAt])
+}
+
+model PushReceipt {
+  dispatchId String @db.Uuid
+  dispatch   AssistanceDispatch @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  deviceId   String @db.VarChar(64)
+  device     PushDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([dispatchId, deviceId])
+  @@index([deviceId])
 }

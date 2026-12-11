@@ -82,8 +82,8 @@ function RuleForm({
     )
       repeat.until = previousEnd
     const scheduling =
-      kind === 'commitment'
-        ? {}
+      kind === 'commitment' && !value('startDate')
+        ? { startDate: null }
         : {
             startDate: value('startDate'),
             time: value('time') || null,
@@ -137,30 +137,32 @@ function RuleForm({
             </label>
           </>
         )}
-        {kind !== 'commitment' && (
-          <>
-            <div className="fields">
-              <label>
-                Start date
-                <input
-                  name="startDate"
-                  type="date"
-                  required
-                  defaultValue={rule?.startDate ?? day}
-                />
-              </label>
-              <label>
-                Time
-                <input name="time" type="time" defaultValue={rule?.time ?? ''} />
-              </label>
-            </div>
-            <RecurrenceFields
-              initial={rule?.repeat ?? { frequency: kind === 'activity' ? 'once' : 'daily' }}
-              existingSeries={Boolean(rule?.seriesId)}
-              showEndDate={kind !== 'routine'}
-            />
-          </>
-        )}
+        <>
+          <div className="fields">
+            <label>
+              Start date
+              <input
+                name="startDate"
+                type="date"
+                required={kind !== 'commitment'}
+                defaultValue={rule?.startDate ?? (kind === 'commitment' ? '' : day)}
+              />
+            </label>
+            <label>
+              Time
+              <input name="time" type="time" defaultValue={rule?.time ?? ''} />
+            </label>
+          </div>
+          <RecurrenceFields
+            initial={
+              rule?.repeat ?? {
+                frequency: kind === 'activity' || kind === 'commitment' ? 'once' : 'daily',
+              }
+            }
+            existingSeries={Boolean(rule?.seriesId)}
+            showEndDate={kind !== 'routine'}
+          />
+        </>
         {kind === 'routine' && (
           <fieldset className="form">
             <legend>Steps</legend>

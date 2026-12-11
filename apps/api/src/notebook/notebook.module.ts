@@ -9,5 +9,6 @@ import { NotebookService } from './notebook.service.js'
   imports: [AuthModule, DatabaseModule],
   controllers: [NotebookController],
   providers: [NotebookRepository, NotebookService],
+  exports: [NotebookService],
 })
 export class NotebookModule {}

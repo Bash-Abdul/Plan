@@ -8,6 +8,7 @@ import { Empty, Modal } from '../../shared/ui/planner-ui'
 import { useWorkspace } from '../workspace/workspace-context'
 
 interface Notice {
+  lines?: string[]
   id: string
   title: string
   href?: string
@@ -127,6 +128,9 @@ export function NotificationCenter({ close }: { close: () => void }) {
                     ) : (
                       item.title
                     )}
+                    {item.lines?.map((line) => (
+                      <small key={line}>{line}</small>
+                    ))}
                     <small>
                       <time dateTime={item.createdAt}>
                         {dates.format(new Date(item.createdAt))}

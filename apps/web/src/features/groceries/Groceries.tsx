@@ -1,5 +1,6 @@
 import { Ellipsis, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import type { FormEvent, ReactNode } from 'react'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
@@ -12,7 +13,8 @@ import type { GroceryDraft } from './grocery-editor'
 
 export function Groceries() {
   const date = usePlannerDate()
-  const [selected, select] = useState<string>()
+  const [params] = useSearchParams()
+  const [selected, select] = useState<string>(() => params.get('list') ?? '')
   const [editor, edit] = useState<GroceryDraft>()
   const [copied, setCopied] = useState(false)
   const lists = usePlannerQuery<ShoppingListSummary[]>('groceries', '/groceries/lists')

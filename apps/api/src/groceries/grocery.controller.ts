@@ -16,7 +16,7 @@ import { CurrentUser } from '../auth/current-user.decorator.js'
 import type { Identity } from '../auth/auth.types.js'
 import { SessionGuard } from '../auth/session.guard.js'
 import {
-  GroceryTitle,
+  WriteShoppingList,
   MealWeek,
   PurchaseItem,
   ReorderItems,
@@ -36,9 +36,9 @@ export class GroceryController {
   }
   @Post('lists') create(
     @CurrentUser() user: Identity,
-    @Body() input: GroceryTitle,
+    @Body() input: WriteShoppingList,
   ): Promise<ShoppingList> {
-    return this.groceries.createList(user.id, input.title)
+    return this.groceries.createList(user.id, input.title, undefined, input.scheduledDate)
   }
   @Get('lists/:listId') list(
     @CurrentUser() user: Identity,
@@ -49,16 +49,16 @@ export class GroceryController {
   @Put('lists/:listId') rename(
     @CurrentUser() user: Identity,
     @Param('listId', ParseUUIDPipe) id: string,
-    @Body() input: GroceryTitle,
+    @Body() input: WriteShoppingList,
   ): Promise<ShoppingList> {
-    return this.groceries.renameList(user.id, id, input.title)
+    return this.groceries.renameList(user.id, id, input.title, input.scheduledDate)
   }
   @Post('lists/:listId/copy') copy(
     @CurrentUser() user: Identity,
     @Param('listId', ParseUUIDPipe) id: string,
-    @Body() input: GroceryTitle,
+    @Body() input: WriteShoppingList,
   ): Promise<ShoppingList> {
-    return this.groceries.createList(user.id, input.title, id)
+    return this.groceries.createList(user.id, input.title, id, input.scheduledDate)
   }
   @Delete('lists/:listId') @HttpCode(204) remove(
     @CurrentUser() user: Identity,

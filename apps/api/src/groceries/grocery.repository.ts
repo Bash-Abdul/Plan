@@ -9,7 +9,7 @@ import type {
   ShoppingListSummary,
 } from './grocery.types.js'
 
-const listFields = { id: true, title: true } as const
+const listFields = { id: true, title: true, scheduledDate: true } as const
 const itemFields = {
   id: true,
   title: true,
@@ -29,13 +29,16 @@ export class GroceryRepository {
     return this.database.transaction(operation)
   }
 
-  lists(userId: string): Promise<ShoppingListSummary[]> {
+  lists(userId: string, range?: { from: string; to: string }): Promise<ShoppingListSummary[]> {
+    const from = range?.from ?? null
+    const to = range?.to ?? null
     return this.database.persistence.$queryRaw<ShoppingListSummary[]>`
-      SELECT list.id, list.title, count(item.id)::int AS total,
+      SELECT list.id, list.title, list."scheduledDate", count(item.id)::int AS total,
         count(item.id) FILTER (WHERE item.purchased)::int AS purchased
       FROM "GroceryList" list
       LEFT JOIN "GroceryItem" item ON item."listId" = list.id
       WHERE list."userId" = ${userId}
+        AND (${from}::text IS NULL OR (list."scheduledDate" >= ${from} AND list."scheduledDate" < ${to}))
       GROUP BY list.id
       ORDER BY list."createdAt", list.id
       LIMIT 50
@@ -60,17 +63,22 @@ export class GroceryRepository {
     })
   }
 
-  addList(userId: string, title: string): Promise<ShoppingList> {
+  addList(userId: string, title: string, scheduledDate?: string | null): Promise<ShoppingList> {
     return this.database.persistence.groceryList.create({
-      data: { userId, title },
+      data: { userId, title, scheduledDate },
       select: listFields,
     })
   }
 
-  renameList(userId: string, id: string, title: string): Promise<ShoppingList> {
+  renameList(
+    userId: string,
+    id: string,
+    title: string,
+    scheduledDate?: string | null,
+  ): Promise<ShoppingList> {
     return this.database.persistence.groceryList.update({
       where: { userId, id },
-      data: { title },
+      data: { title, scheduledDate },
       select: listFields,
     })
   }

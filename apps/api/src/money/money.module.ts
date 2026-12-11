@@ -10,5 +10,6 @@ import { MoneyService } from './money.service.js'
   imports: [AuthModule, DatabaseModule, RecurrenceModule],
   controllers: [MoneyController],
   providers: [MoneyRepository, MoneyService],
+  exports: [MoneyService],
 })
 export class MoneyModule {}

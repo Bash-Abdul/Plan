@@ -1,6 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common'
 import { Database } from '../database/database.service.js'
 import { Prisma } from '../generated/prisma/client.js'
+import type { SeriesVersion } from '../recurrence/recurrence.types.js'
 import type {
   ScheduledTask,
   Subtask,
@@ -50,6 +51,8 @@ function taskView(row: Prisma.TaskGetPayload<{ include: typeof details }>): Task
   }
 }
 
+export type DeadlineVersion = SeriesVersion & { taskId: string; title: string }
+
 @Injectable()
 export class TasksRepository {
   constructor(private readonly db: Database) {}
@@ -97,6 +100,22 @@ export class TasksRepository {
       take: filter.limit + 1,
     })
     return rows.map(taskView)
+  }
+
+  unscheduledOpen(userId: string): Promise<{ id: string; title: string }[]> {
+    return this.db.persistence.task.findMany({
+      where: {
+        userId,
+        retired: false,
+        seriesId: null,
+        scheduledDate: null,
+        deadline: null,
+        completedAt: null,
+      },
+      select: { id: true, title: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: 20,
+    })
   }
 
   async dailyTotals(userId: string, date: string): Promise<{ total: number; completed: number }> {
@@ -222,6 +241,32 @@ export class TasksRepository {
       take: 301,
     })
     return rows.map(taskView)
+  }
+
+  deadlineVersions(userId: string, from: string, to: string): Promise<DeadlineVersion[]> {
+    return this.db.persistence.$queryRaw<DeadlineVersion[]>`
+      SELECT version.*, task.id AS "taskId", task.title
+      FROM "Task" AS task
+      JOIN "SeriesVersion" AS version ON version."seriesId" = task."seriesId"
+      WHERE task."userId" = ${userId} AND version."deadlineOffset" <> 0
+        AND greatest(version."startDate"::date, version."effectiveOn"::date) < ${to}::date - version."deadlineOffset"
+        AND (version."endsBefore" IS NULL OR version."endsBefore"::date > ${from}::date - version."deadlineOffset")
+        AND (version."until" IS NULL OR version."until"::date >= ${from}::date - version."deadlineOffset")
+      ORDER BY version."seriesId", version."effectiveOn"
+      LIMIT 301
+    `
+  }
+
+  deadlineStates(
+    windows: { seriesId: string; from: string; to: string }[],
+  ): Promise<{ seriesId: string; date: string; status: 'completed' | 'skipped' }[]> {
+    if (!windows.length) return Promise.resolve([])
+    return this.db.persistence.seriesState.findMany({
+      where: {
+        OR: windows.map(({ seriesId, from, to }) => ({ seriesId, date: { gte: from, lt: to } })),
+      },
+      select: { seriesId: true, date: true, status: true },
+    })
   }
 
   async find(userId: string, id: string): Promise<Task | null> {

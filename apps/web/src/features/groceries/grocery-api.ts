@@ -1,6 +1,7 @@
 export interface ShoppingList {
   id: string
   title: string
+  scheduledDate: string | null
 }
 
 export interface ShoppingListSummary extends ShoppingList {

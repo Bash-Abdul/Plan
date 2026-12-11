@@ -1,3 +1,4 @@
+import { createECDH } from 'node:crypto'
 import { loadEnvironment } from '../dist/config/environment.js'
 
 const env = {
@@ -71,4 +72,22 @@ test('requires an explicit valid sender and safe frontend URL, and prevents live
     'WEB_ORIGINS',
   )
   expect(() => loadEnvironment({ ...env, WORKER_CONCURRENCY: '0' })).toThrow('WORKER_CONCURRENCY')
+})
+
+test('optional Web Push configuration requires a matching VAPID pair', () => {
+  const vapid = createECDH('prime256v1')
+  vapid.generateKeys()
+  const pushEnv = {
+    WEB_PUSH_SUBJECT: 'mailto:push@example.invalid',
+    WEB_PUSH_PUBLIC_KEY: vapid.getPublicKey().toString('base64url'),
+    WEB_PUSH_PRIVATE_KEY: Buffer.from(
+      vapid.getPrivateKey().toString('hex').padStart(64, '0'),
+      'hex',
+    ).toString('base64url'),
+  }
+  expect(loadEnvironment(env).push).toBeNull()
+  expect(loadEnvironment({ ...env, ...pushEnv }).push?.publicKey).toBe(pushEnv.WEB_PUSH_PUBLIC_KEY)
+  expect(() =>
+    loadEnvironment({ ...env, ...pushEnv, WEB_PUSH_PRIVATE_KEY: 'A'.repeat(43) }),
+  ).toThrow('valid VAPID key pair')
 })

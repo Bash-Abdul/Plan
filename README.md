@@ -63,6 +63,8 @@ Serve application routes through `index.html` with the static assets at the site
 
 PostgreSQL stores workspace settings and all eight planner domains. Today reads enabled domains for the selected day. The app leaves existing `dayfold-planner-v2` data in its original browser profile and origin. See the [Stage 4 engineering review](docs/STAGE-4.md).
 
+Calendar and Today use the authenticated [unified schedule projection](docs/design/lld/schedule.md) for dated activities and obligations across enabled modules.
+
 See [Product](docs/PRODUCT.md), [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Stage 2](docs/STAGE-2.md) [Stage 3A](docs/STAGE-3A.md) and [Stage 3B](docs/STAGE-3B.md).
 
 ## Reminder worker and email
@@ -70,3 +72,7 @@ See [Product](docs/PRODUCT.md), [Architecture](docs/ARCHITECTURE.md), [Roadmap](
 After applying migrations, run `npm run dev:all` for the web and API. For reminder delivery, build the backend with `npm run build -w @dayfold/api`, then run `npm run start:worker` in a separate terminal. Both processes use the same PostgreSQL database. The worker is required for planner reminder delivery. For production, set the verified Resend sender, API key, trusted web origin and signing secret, and keep the API and worker as separate processes.
 
 The default development provider delivers no real email. API tests use an isolated local PostgreSQL database and capture email in memory. See the [Stage 3C engineering review](docs/STAGE-3C.md) for deployment settings and verification.
+
+### Planner assistance
+
+Use Notifications settings to choose assistance domains, briefing times, quiet hours and opt-in email or browser push. The worker runs scheduled reconciliation and delivery. New accounts begin with Balanced in-app assistance. See the [Stage 4B engineering review](docs/STAGE-4B-ASSISTANCE.md) and [Web Push configuration](docs/design/lld/web-push.md).

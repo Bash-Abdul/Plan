@@ -132,6 +132,16 @@ export class FitnessRepository {
     return { plans: rows.map(plan), completed, total, truncated: total > rows.length }
   }
 
+  async scheduled(userId: string, from: string, to: string): Promise<WorkoutPlan[]> {
+    const rows = await this.db.persistence.workoutPlan.findMany({
+      where: { userId, date: { gte: from, lt: to } },
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+      take: 301,
+      select: planFields,
+    })
+    return rows.map(plan)
+  }
+
   async period(userId: string, from: string, to: string): Promise<TrainingPeriod> {
     const db = this.db.persistence
     const where = { userId, date: { gte: from, lt: to } }

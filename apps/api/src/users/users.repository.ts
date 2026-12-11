@@ -60,10 +60,22 @@ export class UsersRepository {
       data: { userId, ...DEFAULT_PREFERENCES },
       skipDuplicates: true,
     })
-    await client.userPreference.updateMany({
+    const transition = await client.userPreference.updateMany({
       where: { userId, onboardingCompletedAt: null },
       data: { onboardingCompletedAt: completedAt },
     })
+    if (transition.count) {
+      await client.assistancePreference.createMany({
+        data: {
+          userId,
+          morningAt: '08:00',
+          eveningAt: '20:00',
+          weeklyAt: '18:00',
+          scanAt: completedAt,
+        },
+        skipDuplicates: true,
+      })
+    }
     return serializePreferences(
       await client.userPreference.findUniqueOrThrow({
         where: { userId },
