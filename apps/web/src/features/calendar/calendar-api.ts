@@ -36,13 +36,3 @@ export interface CalendarPage {
   tasks: ScheduledTask[]
   truncated: boolean
 }
-
-export function eventTime(event: CalendarEvent, timezone: string): string {
-  if (!event.startsAt || !event.endsAt) return 'All day'
-  const format = new Intl.DateTimeFormat('en-GB', {
-    timeZone: timezone,
-    hour: 'numeric',
-    minute: '2-digit',
-  })
-  return format.format(new Date(event.startsAt)) + ' – ' + format.format(new Date(event.endsAt))
-}

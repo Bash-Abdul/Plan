@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import { usePlannerQuery } from '../../shared/api/planner-queries'
 import { asDate, dateKey, fmt, shift, short } from '../../shared/planner/model'
@@ -9,10 +9,10 @@ import {
   usePlannerRecordLink,
 } from '../../shared/planner/planner-date'
 import { Add, Card, DateBar, Empty, Segment } from '../../shared/ui/planner-ui'
-import { useWorkspace } from '../workspace/workspace-context'
-import { eventTime } from './calendar-api'
 import type { CalendarEvent, CalendarPage } from './calendar-api'
+import { CalendarDay } from './calendar-day'
 import { EventEditor } from './event-editor'
+import './calendar-day.css'
 
 type View = 'Month' | 'Week' | 'Day'
 
@@ -31,9 +31,10 @@ function calendarDays(day: string, view: View, firstDay: number): string[] {
 
 export function Calendar() {
   const { day, today, setDay, firstDay } = usePlannerDate()
-  const { preferences } = useWorkspace()
   const link = usePlannerRecordLink()
-  const [view, setView] = useState<View>('Month')
+  const [params, setParams] = useSearchParams()
+  const selectedView = params.get('view')
+  const view = selectedView === 'day' ? 'Day' : selectedView === 'week' ? 'Week' : 'Month'
   const [editor, edit] = useState<{ day: string; event?: CalendarEvent } | null>(null)
   const days = calendarDays(day, view, firstDay)
   const from = days[0]
@@ -49,7 +50,7 @@ export function Calendar() {
     'calendar',
     '/calendar?' +
       new URLSearchParams({ from: monthDays[0], to: shift(monthDays[monthDays.length - 1], 1) }),
-    view !== 'Month',
+    view === 'Week',
   )
   const monthData = view === 'Month' ? query : monthQuery
   const highlights = (monthData.data?.events ?? [])
@@ -75,9 +76,14 @@ export function Calendar() {
     )
   const tasks = (date: string) =>
     (query.data?.tasks ?? []).filter((task) => task.scheduledDate === date)
-  const selectDay = (date: string) => {
-    setDay(date)
-    setView('Day')
+  function changeView(nextView: View, selectedDay = day): void {
+    if (nextView === view && selectedDay === day) return
+    const next = new URLSearchParams(params)
+    if (nextView === 'Month') next.delete('view')
+    else next.set('view', nextView.toLowerCase())
+    if (selectedDay === today) next.delete('date')
+    else next.set('date', selectedDay)
+    setParams(next)
   }
   function navigate(direction: number): void {
     if (view === 'Month') {
@@ -94,13 +100,19 @@ export function Calendar() {
   }
 
   return (
-    <>
+    <div className={view === 'Day' ? 'calendar-day-view' : undefined}>
       <div className="pagehead">
         <h1>Calendar</h1>
-        <Segment values={['Month', 'Week', 'Day']} value={view} onChange={setView} />
-        <span className="subtle-add">
-          <Add label="Add event" onClick={() => edit({ day })} />
-        </span>
+        <Segment values={['Month', 'Week', 'Day']} value={view} onChange={changeView} />
+        {view === 'Day' ? (
+          <button className="pill primary" type="button" onClick={() => edit({ day })}>
+            <span aria-hidden="true">+</span> Add event
+          </button>
+        ) : (
+          <span className="subtle-add">
+            <Add label="Add event" onClick={() => edit({ day })} />
+          </span>
+        )}
       </div>
       <DateBar
         label={
@@ -115,7 +127,7 @@ export function Calendar() {
         reset={() => setDay(today)}
       />
       {query.isPending ? (
-        <Loading label="Loading calendar…" />
+        view !== 'Day' && <Loading label="Loading calendar…" />
       ) : !query.data ? (
         <RequestFailure error={query.error} retry={() => void query.refetch()} />
       ) : (
@@ -126,34 +138,8 @@ export function Calendar() {
               Some records are hidden in this range. Open a shorter period to see more.
             </p>
           )}
-          <Card className="calendar-card">
-            {view === 'Day' ? (
-              <>
-                {events(day).map((event) => (
-                  <div key={event.id + (event.occurrenceDate ?? '')} className="row">
-                    <button
-                      className="row-title scheduled-link"
-                      onClick={() => edit({ day, event })}
-                    >
-                      {event.title}
-                      {event.occurrenceState === 'skipped' && ' · Skipped'}
-                    </button>
-                    <small>{eventTime(event, preferences.timezone)}</small>
-                  </div>
-                ))}
-                {tasks(day).map((task) => (
-                  <div key={task.id + (task.occurrenceDate ?? '')} className="row">
-                    <Link className="row-title scheduled-link" to={'/tasks?date=' + day}>
-                      {task.title}
-                    </Link>
-                    <small>{task.scheduledTime ?? 'Any time'}</small>
-                  </div>
-                ))}
-                {!events(day).length && !tasks(day).length && (
-                  <Empty>No events or scheduled tasks.</Empty>
-                )}
-              </>
-            ) : (
+          {view !== 'Day' && (
+            <Card className="calendar-card">
               <div className="calendar-scroll">
                 <div className="calendar-grid">
                   {days.slice(0, 7).map((date) => (
@@ -175,7 +161,7 @@ export function Calendar() {
                           <button
                             aria-label={'Open ' + short(date)}
                             className={date === day ? 'active' : ''}
-                            onClick={() => selectDay(date)}
+                            onClick={() => changeView('Day', date)}
                           >
                             {asDate(date).getDate()}
                           </button>
@@ -206,7 +192,7 @@ export function Calendar() {
                           </Link>
                         ))}
                         {datedEvents.length + datedTasks.length > 3 && (
-                          <button className="more-events" onClick={() => selectDay(date)}>
+                          <button className="more-events" onClick={() => changeView('Day', date)}>
                             +{datedEvents.length + datedTasks.length - 3} more
                           </button>
                         )}
@@ -215,37 +201,49 @@ export function Calendar() {
                   })}
                 </div>
               </div>
-            )}
-          </Card>
-          <Card title="This month’s highlights" className="calendar-highlights section-gap">
-            {monthData.isPending && <Loading label="Loading monthly highlights…" />}
-            {monthData.error && <ErrorNotice error={monthData.error} />}
-            {monthData.data &&
-              (highlighted.length ? (
-                highlighted.map((event) => (
-                  <div className="row" key={event.id + ':' + (event.occurrenceDate ?? '')}>
-                    <Link
-                      className="row-title scheduled-link"
-                      to={
-                        '/calendar?' +
-                        new URLSearchParams({
-                          date: event.displayStart < monthFrom ? monthFrom : event.displayStart,
-                          record: event.id,
-                        })
-                      }
-                    >
-                      {event.title}
-                    </Link>
-                    <small className="meta">
-                      {short(event.displayStart < monthFrom ? monthFrom : event.displayStart)}
-                    </small>
-                  </div>
-                ))
-              ) : (
-                <Empty>No events this month.</Empty>
-              ))}
-          </Card>
+            </Card>
+          )}
+          {view !== 'Day' && (
+            <Card title="This month’s highlights" className="calendar-highlights section-gap">
+              {monthData.isPending && <Loading label="Loading monthly highlights…" />}
+              {monthData.error && <ErrorNotice error={monthData.error} />}
+              {monthData.data &&
+                (highlighted.length ? (
+                  highlighted.map((event) => (
+                    <div className="row" key={event.id + ':' + (event.occurrenceDate ?? '')}>
+                      <Link
+                        className="row-title scheduled-link"
+                        to={
+                          '/calendar?' +
+                          new URLSearchParams({
+                            date: event.displayStart < monthFrom ? monthFrom : event.displayStart,
+                            record: event.id,
+                          })
+                        }
+                      >
+                        {event.title}
+                      </Link>
+                      <small className="meta">
+                        {short(event.displayStart < monthFrom ? monthFrom : event.displayStart)}
+                      </small>
+                    </div>
+                  ))
+                ) : (
+                  <Empty>No events this month.</Empty>
+                ))}
+            </Card>
+          )}
         </>
+      )}
+      {view === 'Day' && (
+        <CalendarDay
+          day={day}
+          events={events(day)}
+          tasks={tasks(day)}
+          calendarPending={query.isPending}
+          calendarUnavailable={query.isError && !query.data}
+          editEvent={(event) => edit({ day, event })}
+        />
       )}
       {editor && !editor.event && <EventEditor day={editor.day} close={() => edit(null)} />}
       {editId && editing.data?.id === editId && (
@@ -259,6 +257,6 @@ export function Calendar() {
       {editId && editing.isError && (
         <RequestFailure error={editing.error} retry={() => void editing.refetch()} />
       )}
-    </>
+    </div>
   )
 }
