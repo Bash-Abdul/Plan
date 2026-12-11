@@ -54,8 +54,18 @@ export function mountAuthRoutes(server: Express, auth: Auth, env: Environment): 
       }
       const cookies = result.headers.getSetCookie()
       if (cookies.length) response.setHeader('set-cookie', cookies)
-      if (result.status === 429)
+      if (result.status === 429) {
         request.log.warn({ component: 'auth' }, 'Authentication rate limit reached')
+        const retryAfter = result.headers.get('Retry-After') ?? result.headers.get('X-Retry-After')
+        if (retryAfter && /^\d+$/.test(retryAfter)) response.setHeader('Retry-After', retryAfter)
+        response.removeHeader('Content-Length')
+        response.status(429).json({
+          statusCode: 429,
+          message: 'Too many requests',
+          requestId: request.id,
+        })
+        return
+      }
       response.status(result.status).end(Buffer.from(await result.arrayBuffer()))
     },
   )

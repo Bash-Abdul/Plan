@@ -1,3 +1,4 @@
+import { VerificationStatus } from '../auth/account-security'
 import { SignOut } from '../../app/layouts'
 import { useWorkspace } from '../workspace/workspace-context'
 
@@ -16,6 +17,7 @@ export function ProfilePage() {
           <dd>{account.email}</dd>
         </div>
       </dl>
+      <VerificationStatus account={account} />
       <div>
         <SignOut />
       </div>

@@ -45,6 +45,14 @@ export async function createApp(): Promise<NestExpressApplication> {
   })
   app.setGlobalPrefix(API_PREFIX)
   mountAuthRoutes(server, app.get<Auth>(AUTH), env)
+  app.use(
+    '/' + API_PREFIX + '/webhooks/resend',
+    express.raw({
+      type: 'application/json',
+      limit: env.bodyLimitBytes,
+      inflate: false,
+    }),
+  )
   app.use(express.json({ limit: env.bodyLimitBytes }))
   // Handle errors from the Express transport before Nest maps parser errors.
   app.use((error: unknown, request: Request, response: Response, _next: NextFunction): void => {

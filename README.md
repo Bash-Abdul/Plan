@@ -1,6 +1,6 @@
 # Dayfold
 
-A calm, general-purpose personal lifestyle planner. This npm workspaces monorepo contains the planner frontend and a standalone API for accounts, workspace settings and the core planner domains.
+A calm, general-purpose personal lifestyle planner. This npm workspaces monorepo contains the planner frontend and a standalone API for accounts, workspace settings and planner domains.
 
 ## Development
 
@@ -30,7 +30,14 @@ To target only the web app: `npm run build --workspace=@dayfold/web`. You can al
 
 ## API development
 
-If your local database and environment files are already set up, run `npm run db:deploy` and `npm run dev:all` from the repository root.
+If your local database and environment files are already set up, run these commands from the repository root:
+
+```sh
+npm run db:deploy
+npm run dev:all
+```
+
+Open http://localhost:5173 for the web app. The API listens on http://localhost:3000 and exposes readiness at `/api/v1/health/ready`.
 
 1. Copy `apps/api/.env.example` to `apps/api/.env`. Generate a secret with `openssl rand -hex 32` and use it as `BETTER_AUTH_SECRET`.
 2. Set `DAYFOLD_DB_PASSWORD` in your shell or in the root `.env` for Compose. Use the same password, URL-encoded if necessary, in the API's `DATABASE_URL`.
@@ -54,6 +61,12 @@ The development web app defaults to the API at `http://localhost:3000`. Set `VIT
 
 Serve application routes through `index.html` with the static assets at the site root. When hosting the API and web on one origin, route `/api/v1/*` to Nest before applying the SPA fallback. See the Stage 3A guide for hosting and browser test setup.
 
-PostgreSQL stores account settings, Tasks, Calendar events, commitments, habits, routines and completion records. Today reads those domains according to workspace visibility. Groceries, Fitness, Notebook and Money are unavailable in this release. Self-care includes routines, and product inventory remains unavailable. The app leaves any existing `dayfold-planner-v2` payload in its original browser profile and origin.
+PostgreSQL stores workspace settings and all eight planner domains. Today reads enabled domains for the selected day. The app leaves existing `dayfold-planner-v2` data in its original browser profile and origin. See the [Stage 4 engineering review](docs/STAGE-4.md).
 
 See [Product](docs/PRODUCT.md), [Architecture](docs/ARCHITECTURE.md), [Roadmap](docs/ROADMAP.md), [Stage 2](docs/STAGE-2.md) [Stage 3A](docs/STAGE-3A.md) and [Stage 3B](docs/STAGE-3B.md).
+
+## Reminder worker and email
+
+After applying migrations, run `npm run dev:all` for the web and API. For reminder delivery, build the backend with `npm run build -w @dayfold/api`, then run `npm run start:worker` in a separate terminal. Both processes use the same PostgreSQL database. The worker is required for planner reminder delivery. For production, set the verified Resend sender, API key, trusted web origin and signing secret, and keep the API and worker as separate processes.
+
+The default development provider delivers no real email. API tests use an isolated local PostgreSQL database and capture email in memory. See the [Stage 3C engineering review](docs/STAGE-3C.md) for deployment settings and verification.

@@ -6,6 +6,7 @@ import { shift } from '../../shared/planner/model'
 import { RecurrenceFields, readRepeat } from '../../shared/planner/recurrence-fields'
 import type { OccurrenceState } from '../../shared/planner/recurrence-fields'
 import { Modal } from '../../shared/ui/planner-ui'
+import { ReminderEditor } from '../reminders/reminder-editor'
 import { useWorkspace } from '../workspace/workspace-context'
 import type { CalendarEvent } from './calendar-api'
 
@@ -192,6 +193,14 @@ export function EventEditor({
               </button>
             ))}
         </div>
+      )}
+      {event && !event.retired && (
+        <ReminderEditor
+          source="event"
+          sourceId={event.id}
+          repeating={Boolean(event.seriesId)}
+          occurrenceDate={occurrence?.occurrenceDate}
+        />
       )}
     </Modal>
   )

@@ -1,6 +1,6 @@
 import type { OccurrenceState, RepeatRule } from '../../shared/planner/recurrence-fields'
 
-export type RuleKind = 'commitment' | 'habit' | 'routine'
+export type RuleKind = 'commitment' | 'habit' | 'routine' | 'activity'
 export type RuleSection = 'rules' | 'self-care'
 
 export interface RuleSummary {
@@ -14,7 +14,7 @@ export interface RuleSummary {
 export interface Rule extends RuleSummary {
   seriesId: string | null
   retired: boolean
-  steps: { id: string; label: string }[]
+  steps: { id: string; label: string; note: string | null }[]
   startDate: string | null
   time: string | null
   repeat: RepeatRule | null
@@ -29,7 +29,7 @@ export interface RuleOccurrence {
   date: string
   time: string | null
   state: OccurrenceState
-  steps: { id: string; label: string; completed: boolean }[]
+  steps: { id: string; label: string; note: string | null; completed: boolean }[]
 }
 
 export interface RulePage {

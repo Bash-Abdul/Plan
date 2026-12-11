@@ -66,6 +66,11 @@ export class TasksController {
     return this.tasks.removeCategory(user.id, id)
   }
 
+  @Get('carry-over')
+  carriedOver(@CurrentUser() user: Identity): Promise<Task[]> {
+    return this.tasks.carriedOver(user.id)
+  }
+
   @Get(':id')
   get(@CurrentUser() user: Identity, @Param('id', ParseUUIDPipe) id: string): Promise<Task> {
     return this.tasks.get(user.id, id)
@@ -94,6 +99,12 @@ export class TasksController {
     return this.tasks.complete(user.id, id, input.completed)
   }
 
+  @Patch('carry-over/today')
+  @HttpCode(204)
+  moveCarriedOver(@CurrentUser() user: Identity): Promise<void> {
+    return this.tasks.moveCarriedOver(user.id)
+  }
+
   @Patch(':id/schedule')
   move(
     @CurrentUser() user: Identity,
@@ -112,6 +123,27 @@ export class TasksController {
     @Body() input: SetOccurrence,
   ): Promise<void> {
     return this.tasks.setOccurrence(user.id, id, date, input.state)
+  }
+
+  @Get(':id/occurrences/:date/subtasks')
+  occurrenceChecklist(
+    @CurrentUser() user: Identity,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('date') date: string,
+  ): Promise<Subtask[]> {
+    return this.tasks.occurrenceChecklist(user.id, id, date)
+  }
+
+  @Put(':id/occurrences/:date/subtasks/:subtaskId/completion')
+  @HttpCode(204)
+  completeOccurrenceSubtask(
+    @CurrentUser() user: Identity,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('date') date: string,
+    @Param('subtaskId', ParseUUIDPipe) subtaskId: string,
+    @Body() input: TaskCompletion,
+  ): Promise<void> {
+    return this.tasks.completeOccurrenceSubtask(user.id, id, date, subtaskId, input.completed)
   }
 
   @Delete(':id')

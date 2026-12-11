@@ -51,6 +51,8 @@ test('accepts exact production HTTPS origins and deduplicates them', () => {
     NODE_ENV: 'production',
     BETTER_AUTH_URL: 'https://api.example.com',
     WEB_ORIGINS: 'https://web.example.com, https://api.example.com',
+    RESEND_API_KEY: 're_fake_test_key',
+    EMAIL_FROM: 'Dayfold <test@example.invalid>',
   })
   expect(config.trustedOrigins).toEqual(['https://api.example.com', 'https://web.example.com'])
   expect(() =>
@@ -60,4 +62,13 @@ test('accepts exact production HTTPS origins and deduplicates them', () => {
       BETTER_AUTH_URL: 'https://api.example.com',
     }),
   ).toThrow('WEB_ORIGINS')
+})
+
+test('requires an explicit valid sender and safe frontend URL, and prevents live email in tests', () => {
+  expect(loadEnvironment(env).email.provider).toBe('capture')
+  expect(() => loadEnvironment({ ...env, EMAIL_PROVIDER: 'resend' })).toThrow('EMAIL_PROVIDER')
+  expect(() => loadEnvironment({ ...env, WEB_APP_ORIGIN: 'https://other.example' })).toThrow(
+    'WEB_ORIGINS',
+  )
+  expect(() => loadEnvironment({ ...env, WORKER_CONCURRENCY: '0' })).toThrow('WORKER_CONCURRENCY')
 })

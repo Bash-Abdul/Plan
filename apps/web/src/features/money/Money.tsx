@@ -1,16 +1,265 @@
-import {usePlanner} from '../../shared/planner/context'
-import {useState} from 'react'
-import {asDate,dateKey,fmt,occurs,pounds,shift,short,today,week,checked} from '../../shared/planner/model'
-import {Add,Card,DateBar,Empty,Row,Segment} from '../../shared/ui/planner-ui'
-export function Money(){
- const {data,day,setDay,setData,edit}=usePlanner()
- const [view,setView]=useState<'Month'|'Week'>('Month')
- const month=asDate(day),days=view==='Week'?week(day):Array.from({length:new Date(month.getFullYear(),month.getMonth()+1,0).getDate()},(_,i)=>day.slice(0,8)+String(i+1).padStart(2,'0'))
- const entries=data.entries.flatMap(e=>['income','expense','bill'].includes(e.kind)?days.filter(d=>occurs(e,d)).map(d=>({e,d})):[])
- const sum=(kind:string)=>entries.filter(({e,d})=>e.kind===kind&&(kind!=='bill'||checked(e,d))).reduce((n,{e})=>n+(e.amount??0),0)
- const spent=sum('expense')+sum('bill'), earned=sum('income'), budget=view==='Month'?data.budget:data.budget*7/new Date(month.getFullYear(),month.getMonth()+1,0).getDate()
- const breakdown=Object.entries(entries.filter(({e,d})=>e.kind==='expense'||e.kind==='bill'&&checked(e,d)).reduce<Record<string,number>>((all,{e})=>({...all,[e.category||'Other']:(all[e.category||'Other']??0)+(e.amount??0)}),{}))
- const colors=['sage','blue','blush','amber']
- function navigate(n:number){setDay(view==='Week'?shift(day,n*7):dateKey(new Date(month.getFullYear(),month.getMonth()+n,1)))}
- return <><div className="pagehead"><h1>Money</h1><Segment values={['Month','Week']} value={view} onChange={setView}/></div><DateBar label={view==='Month'?fmt(day,{month:'long',year:'numeric'}):short(days[0])+' – '+short(days[6])} previous={()=>navigate(-1)} next={()=>navigate(1)} reset={()=>setDay(today)}/><Card className="fitness-hero"><div><small>Remaining budget</small><div className="hero-score">{pounds(budget-spent)}</div><p className="meta">Income {pounds(earned)} · Spent {pounds(spent)}</p></div><div><label>Monthly budget (£) <input className="number-small wide" type="number" min="0" value={data.budget} onChange={ev=>{const v=ev.target.valueAsNumber;if(v>=0)setData(p=>({...p,budget:v}))}}/></label><div className="money-bar" aria-label="Spending breakdown">{breakdown.map(([c,n],i)=><span key={c} style={{flex:n,background:'var(--'+colors[i%4]+')'}}/>)}</div><div className="money-legend">{breakdown.map(([c,n],i)=><span key={c}><i className="dot" style={{background:'var(--'+colors[i%4]+')'}}/>{c} {pounds(n)}</span>)}</div></div></Card><div className="three section-gap">{(['expense','bill','income'] as const).map((kind,i)=><Card key={kind} title={['Spending','Bills & subscriptions','Income'][i]} action={<Add label={['Add expense','Add bill','Add income'][i]} onClick={()=>edit({kind})}/>}>{entries.filter(({e})=>e.kind===kind).map(({e,d})=><Row key={e.id+d} entry={e} date={d} check={kind==='bill'} meta={pounds(e.amount??0)+' · '+short(d)}/>)}{!entries.some(({e})=>e.kind===kind)&&<Empty>No entries in this period.</Empty>}</Card>)}</div></>
+import { Pencil } from 'lucide-react'
+import { useState } from 'react'
+import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
+import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
+import { asDate, dateKey, shift } from '../../shared/planner/model'
+import { datesInWeek, usePlannerDate } from '../../shared/planner/planner-date'
+import { Add, Card, DateBar, Empty, Segment, Toggle } from '../../shared/ui/planner-ui'
+import { useWorkspace } from '../workspace/workspace-context'
+import { formatMoney, spendingColor } from './money-api'
+import type { CurrencyTotal, MoneyEntry, MoneyKind, MoneyPeriod } from './money-api'
+import { BudgetEditor, MoneyEditor } from './money-editor'
+import type { MoneyDraft } from './money-editor'
+
+const sections: { kind: MoneyKind; title: string; action: string }[] = [
+  { kind: 'expense', title: 'Spending', action: 'Add expense' },
+  { kind: 'bill', title: 'Bills & subscriptions', action: 'Add bill' },
+  { kind: 'income', title: 'Income', action: 'Add income' },
+]
+
+function monthStart(date: string, offset: number): string {
+  const first = asDate(date.slice(0, 7) + '-01')
+  first.setMonth(first.getMonth() + offset)
+  return dateKey(first)
+}
+
+export function Money() {
+  const {
+    preferences: { currency, locale },
+  } = useWorkspace()
+  const { day, today, setDay, firstDay } = usePlannerDate()
+  const [view, setView] = useState<'Month' | 'Week'>('Month')
+  const [draft, setDraft] = useState<MoneyDraft>()
+  const [budgetDraft, setBudgetDraft] = useState<CurrencyTotal>()
+  const monthly = view === 'Month'
+  const week = datesInWeek(day, firstDay)
+  const from = monthly ? monthStart(day, 0) : week[0]
+  const to = monthly ? monthStart(day, 1) : shift(from, 7)
+  const month = from.slice(0, 7)
+  const query = usePlannerQuery<MoneyPeriod>(
+    'money',
+    '/money?from=' + from + '&to=' + to + (monthly ? '&month=' + month : ''),
+  )
+  const write = usePlannerWrite('money')
+  const localDate = (date: string, options: Intl.DateTimeFormatOptions) =>
+    asDate(date).toLocaleDateString(locale, options)
+  const short = (date: string) => localDate(date, { day: 'numeric', month: 'short' })
+  const format = (amount: string, code: string) => formatMoney(amount, code, locale)
+  const data = query.data
+  const totals = data?.totals ?? []
+  const preferred = totals.find((total) => total.currency === currency) ?? {
+    currency,
+    incomeMinor: '0',
+    spentMinor: '0',
+    budgetMinor: null,
+  }
+  const currencyTotals = [preferred, ...totals.filter((total) => total.currency !== currency)]
+  function payment(entry: MoneyEntry): void {
+    if (write.isPending) return
+    const path = '/money/entries/' + entry.id + '/payment'
+    write.mutate(
+      entry.paid
+        ? { path: path + '/' + entry.date, method: 'DELETE' }
+        : { path, method: 'PUT', body: { date: entry.date } },
+    )
+  }
+  return (
+    <>
+      <div className="pagehead">
+        <h1>Money</h1>
+        <Segment values={['Month', 'Week']} value={view} onChange={setView} />
+      </div>
+      <DateBar
+        label={
+          monthly
+            ? localDate(day, { month: 'long', year: 'numeric' })
+            : short(from) + ' – ' + short(week[6])
+        }
+        previous={() => setDay(monthly ? monthStart(day, -1) : shift(day, -7))}
+        next={() => setDay(monthly ? monthStart(day, 1) : shift(day, 7))}
+        reset={() => setDay(today)}
+      />
+      {query.isPending ? (
+        <Loading label="Loading money…" />
+      ) : !data ? (
+        <RequestFailure error={query.error} retry={() => void query.refetch()} />
+      ) : (
+        <>
+          {query.error && <ErrorNotice error={query.error} />}
+          {write.error && <ErrorNotice error={write.error} />}
+          <Card className="money-card">
+            <div className="money-summaries">
+              {currencyTotals.map((total) => {
+                const categories = data.spending.filter(
+                  (category) => category.currency === total.currency,
+                )
+                const spent = BigInt(total.spentMinor)
+                const topCategory = categories.find((category) => !category.grouped)
+                const share = (amount: string) =>
+                  String((BigInt(amount) * 100n + spent / 2n) / spent) + '%'
+                return (
+                  <div className="money-summary" key={total.currency}>
+                    <div>
+                      <small>
+                        {total.budgetMinor === null ? 'Spending' : 'Remaining budget'} ·{' '}
+                        {total.currency}
+                      </small>
+                      <div className="hero-score">
+                        {format(
+                          total.budgetMinor === null
+                            ? total.spentMinor
+                            : String(BigInt(total.budgetMinor) - BigInt(total.spentMinor)),
+                          total.currency,
+                        )}
+                      </div>
+                      <p className="meta">
+                        Income {format(total.incomeMinor, total.currency)} · Spent{' '}
+                        {format(total.spentMinor, total.currency)}
+                      </p>
+                    </div>
+                    <div>
+                      {monthly && (
+                        <div className="money-budget-line">
+                          <small>Monthly budget</small>
+                          <button
+                            className="pill"
+                            type="button"
+                            onClick={() => setBudgetDraft(total)}
+                            aria-label={
+                              (total.budgetMinor === null ? 'Set ' : 'Edit ') +
+                              total.currency +
+                              ' budget'
+                            }
+                          >
+                            {total.budgetMinor === null
+                              ? 'Set ' + total.currency + ' budget'
+                              : format(total.budgetMinor, total.currency)}
+                          </button>
+                        </div>
+                      )}
+                      {categories.length > 0 && spent > 0n && (
+                        <>
+                          {topCategory && (
+                            <p className="money-top-category">
+                              <span
+                                className="dot"
+                                style={{ background: spendingColor(topCategory.category, 0) }}
+                              />
+                              <span>
+                                Most spent on{' '}
+                                <strong>{topCategory.category ?? 'Uncategorised'}</strong>
+                              </span>
+                              <strong>{share(topCategory.amountMinor)}</strong>
+                            </p>
+                          )}
+                          <div className="money-bar" aria-hidden="true">
+                            {categories.map(({ category, grouped, amountMinor }, index) => (
+                              <span
+                                key={String(grouped) + ':' + (category ?? '')}
+                                style={{
+                                  flex: Number((BigInt(amountMinor) * 10000n) / spent),
+                                  background: spendingColor(category, index),
+                                }}
+                              />
+                            ))}
+                          </div>
+                          <ul
+                            className="money-legend"
+                            aria-label={'Spending by category in ' + total.currency}
+                          >
+                            {categories.map(({ category, grouped, amountMinor }, index) => (
+                              <li key={String(grouped) + ':' + (category ?? '')}>
+                                <i
+                                  className="dot"
+                                  style={{ background: spendingColor(category, index) }}
+                                />
+                                <span>
+                                  {grouped ? 'Other categories' : (category ?? 'Uncategorised')}
+                                </span>
+                                <span>
+                                  {format(amountMinor, total.currency)} · {share(amountMinor)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </Card>
+          {data.truncated && (
+            <p className="meta">Showing the first 100 entries. Totals cover the whole period.</p>
+          )}
+          <div className="three section-gap">
+            {sections.map(({ kind, title, action }) => {
+              const entries = data.entries.filter((entry) => entry.kind === kind)
+              return (
+                <Card
+                  key={kind}
+                  title={title}
+                  className="money-card"
+                  action={<Add label={action} onClick={() => setDraft({ kind, date: day })} />}
+                >
+                  {!entries.length && <Empty>No entries in this period.</Empty>}
+                  {entries.map((entry) => (
+                    <div className="row" key={entry.id + ':' + entry.date}>
+                      {(kind === 'bill' || (kind === 'income' && entry.recurring)) && (
+                        <fieldset disabled={write.isPending}>
+                          <Toggle
+                            value={entry.paid}
+                            label={
+                              entry.paid
+                                ? 'Reopen ' + entry.title
+                                : 'Mark ' +
+                                  entry.title +
+                                  (kind === 'income' ? ' received' : ' paid')
+                            }
+                            onClick={() => payment(entry)}
+                          />
+                        </fieldset>
+                      )}
+                      <span className="row-title">
+                        {entry.title}
+                        {kind === 'income' && entry.recurring && !entry.paid && (
+                          <small>Expected</small>
+                        )}
+                      </span>
+                      <span className="meta">
+                        {format(entry.amountMinor, entry.currency)} · {short(entry.date)}
+                        {kind === 'income'
+                          ? entry.source && ' · ' + entry.source
+                          : entry.category && ' · ' + entry.category}
+                      </span>
+                      {entry.editable && (
+                        <button
+                          className="edit"
+                          type="button"
+                          aria-label={'Edit ' + entry.title}
+                          onClick={() => setDraft({ id: entry.id, kind, date: entry.date })}
+                        >
+                          <Pencil size={15} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </Card>
+              )
+            })}
+          </div>
+        </>
+      )}
+      {draft && <MoneyEditor draft={draft} currency={currency} close={() => setDraft(undefined)} />}
+      {budgetDraft && (
+        <BudgetEditor
+          month={month}
+          currency={budgetDraft.currency}
+          budget={budgetDraft.budgetMinor}
+          close={() => setBudgetDraft(undefined)}
+        />
+      )}
+    </>
+  )
 }

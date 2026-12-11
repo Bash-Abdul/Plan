@@ -1,0 +1,110 @@
+import { randomUUID } from 'node:crypto'
+import { Inject, Injectable } from '@nestjs/common'
+import { render } from '@react-email/render'
+import { createElement as element } from 'react'
+import type { Logger } from 'pino'
+import { ENV } from '../config/environment.js'
+import type { Environment } from '../config/environment.js'
+import { failureDiagnostics } from '../http/failure-diagnostics.js'
+import { API_LOGGER } from '../http/request-logging.js'
+import { EmailTransport } from './email-transport.js'
+
+const copy = {
+  verify: {
+    subject: 'Verify your Dayfold email',
+    text: 'Confirm this address for your Dayfold account.',
+    button: 'Verify email',
+  },
+  reset: {
+    subject: 'Reset your Dayfold password',
+    text: 'Use this link within 30 minutes to choose a new password.',
+    button: 'Reset password',
+  },
+  passwordChanged: {
+    subject: 'Your Dayfold password changed',
+    text: 'Your password was reset and your previous sessions were signed out. If this wasn’t you, reset your password again and review your email account security.',
+    button: 'Open account settings',
+  },
+  reminder: {
+    subject: 'A planner reminder from Dayfold',
+    text: 'Open Dayfold to see what you planned.',
+    button: 'Open Dayfold',
+  },
+} as const
+
+type EmailKind = keyof typeof copy
+
+@Injectable()
+export class EmailService {
+  private readonly securityTasks = new Set<Promise<void>>()
+
+  constructor(
+    @Inject(ENV) private readonly env: Environment,
+    @Inject(API_LOGGER) private readonly logger: Logger,
+    private readonly transport: EmailTransport,
+  ) {}
+
+  private async send(kind: EmailKind, to: string, url: string, key: string): Promise<string> {
+    const { subject, text, button } = copy[kind]
+    const html = await render(
+      element(
+        'html',
+        { lang: 'en' },
+        element(
+          'body',
+          { style: { margin: '32px', fontFamily: 'Georgia, serif', color: '#352c25' } },
+          element(
+            'main',
+            { style: { background: '#faf1e4', padding: '24px', borderRadius: '16px' } },
+            element('h1', null, subject),
+            element('p', null, text),
+            element('p', null, element('a', { href: url }, button)),
+            kind === 'reminder' || kind === 'passwordChanged'
+              ? null
+              : element('p', null, 'If you did not request this, you can ignore this email.'),
+          ),
+        ),
+      ),
+    )
+    return this.transport.send({ to, subject, html, key, text: text + '\n\n' + url })
+  }
+
+  accountLink(kind: 'verify' | 'reset', to: string, providerUrl: string): void {
+    const url = new URL(providerUrl)
+    const path = kind === 'verify' ? '/verify-email?verified=1' : '/reset-password'
+    url.searchParams.set('callbackURL', this.env.email.webOrigin + path)
+    this.sendSecurity(kind, to, url.toString())
+  }
+
+  passwordChanged(to: string): void {
+    this.sendSecurity('passwordChanged', to, this.env.email.webOrigin + '/settings/profile')
+  }
+
+  private sendSecurity(kind: Exclude<EmailKind, 'reminder'>, to: string, url: string): void {
+    const operation = this.send(kind, to, url, randomUUID())
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        this.logger.warn({ kind, ...failureDiagnostics(error) }, 'Account email delivery failed')
+      })
+      .finally(() => this.securityTasks.delete(operation))
+    this.securityTasks.add(operation)
+  }
+
+  reminder(to: string, path: string, deliveryId: string): Promise<string> {
+    return this.send('reminder', to, this.env.email.webOrigin + path, 'reminder/' + deliveryId)
+  }
+
+  async beforeApplicationShutdown(): Promise<void> {
+    let drainTimeout: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        Promise.allSettled(this.securityTasks),
+        new Promise<void>((resolve) => {
+          drainTimeout = setTimeout(resolve, 5000)
+        }),
+      ])
+    } finally {
+      clearTimeout(drainTimeout)
+    }
+  }
+}

@@ -1,27 +1,29 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ErrorNotice } from '../../app/feedback'
-import { usePlannerWrite } from '../../shared/api/planner-queries'
+import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
+import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
 import { readRepeat, RecurrenceFields } from '../../shared/planner/recurrence-fields'
 import { Empty, Modal, Toggle } from '../../shared/ui/planner-ui'
-import { priorities } from './task-api'
-import type { Task, TaskCategory } from './task-api'
+import { ReminderEditor } from '../reminders/reminder-editor'
+import type { Subtask, Task } from './task-api'
+
+import { PriorityChoices } from './priority-choices'
 
 export function TaskEditor({
   task,
+  occurrenceDate,
   day,
-  categories,
   close,
 }: {
   task?: Task
+  occurrenceDate?: string
   day: string
-  categories: TaskCategory[]
   close: () => void
 }) {
   const save = usePlannerWrite('tasks')
   const submitting = useRef(false)
   const [confirm, setConfirm] = useState(false)
-
+  const [priority, setPriority] = useState<Task['priority']>(task?.priority ?? 'medium')
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
     if (submitting.current) return
@@ -36,11 +38,11 @@ export function TaskEditor({
           repeat: readRepeat(form),
           title: value('title'),
           description: value('description') || null,
-          priority: value('priority'),
+          priority,
           scheduledDate: value('scheduledDate') || null,
           scheduledTime: value('scheduledTime') || null,
           deadline: value('deadline') || null,
-          categoryId: value('category') || null,
+          categoryId: task?.category?.id ?? null,
         },
       })
       close()
@@ -52,25 +54,23 @@ export function TaskEditor({
   }
 
   return (
-    <Modal title={task ? 'Edit task' : 'Add task'} onClose={close}>
+    <Modal title={task ? 'Edit task' : 'Add task'} onClose={close} className="quick-editor">
       <form className="form" onSubmit={(event) => void submit(event)}>
         <fieldset className="form" disabled={save.isPending || task?.retired}>
           <label>
             Name
-            <input name="title" autoFocus required maxLength={120} defaultValue={task?.title} />
-          </label>
-          <label>
-            Notes
-            <textarea
-              name="description"
-              maxLength={4000}
-              rows={2}
-              defaultValue={task?.description ?? ''}
+            <input
+              name="title"
+              autoFocus
+              required
+              maxLength={120}
+              placeholder="Enter task name"
+              defaultValue={task?.title}
             />
           </label>
           <div className="fields">
             <label>
-              Scheduled date
+              Date
               <input
                 name="scheduledDate"
                 type="date"
@@ -78,36 +78,35 @@ export function TaskEditor({
               />
             </label>
             <label>
-              Time
+              <span>
+                Time <small className="muted">optional</small>
+              </span>
               <input name="scheduledTime" type="time" defaultValue={task?.scheduledTime ?? ''} />
             </label>
-            <label>
-              Deadline
-              <input name="deadline" type="date" defaultValue={task?.deadline ?? ''} />
-            </label>
-            <label>
-              Priority
-              <select name="priority" defaultValue={task?.priority ?? 'medium'}>
-                {priorities.map((priority) => (
-                  <option key={priority} value={priority}>
-                    {priority[0].toUpperCase() + priority.slice(1)}
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
-          <label>
-            Category
-            <select name="category" defaultValue={task?.category?.id ?? ''}>
-              <option value="">Uncategorised</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <RecurrenceFields initial={task?.repeat} existingSeries={Boolean(task?.seriesId)} />
+          <div className="form">
+            <span className="form-field-title">Priority</span>
+            <PriorityChoices value={priority} onChange={setPriority} />
+          </div>
+          <details className="quick-options">
+            <summary>More options</summary>
+            <div className="form">
+              <label>
+                Notes
+                <textarea
+                  name="description"
+                  maxLength={4000}
+                  rows={2}
+                  defaultValue={task?.description ?? ''}
+                />
+              </label>
+              <label>
+                Deadline
+                <input name="deadline" type="date" defaultValue={task?.deadline ?? ''} />
+              </label>
+              <RecurrenceFields initial={task?.repeat} existingSeries={Boolean(task?.seriesId)} />
+            </div>
+          </details>
           <div className="form-actions">
             {task && (
               <button
@@ -131,66 +130,101 @@ export function TaskEditor({
         </fieldset>
         {save.error && <ErrorNotice error={save.error} />}
       </form>
-      {task && !task.retired && <TaskChecklist task={task} />}
+      {task && (
+        <details className="quick-options">
+          <summary>
+            Checklist{task.subtasks.length ? ' (' + task.subtasks.length + ')' : ''}
+          </summary>
+          <TaskChecklist task={task} occurrenceDate={occurrenceDate} />
+        </details>
+      )}
+      {task && !task.retired && (
+        <ReminderEditor
+          source="task"
+          sourceId={task.id}
+          repeating={Boolean(task.seriesId)}
+          occurrenceDate={occurrenceDate}
+        />
+      )}
     </Modal>
   )
 }
 
-function TaskChecklist({ task }: { task: Task }) {
+function TaskChecklist({ task, occurrenceDate }: { task: Task; occurrenceDate?: string }) {
   const save = usePlannerWrite('tasks')
   const [title, setTitle] = useState('')
-  const path = '/tasks/' + task.id + '/subtasks'
+  const base = '/tasks/' + task.id
+  const path = base + '/subtasks'
+  const datedPath =
+    occurrenceDate && task.seriesId ? base + '/occurrences/' + occurrenceDate + '/subtasks' : null
+  const dated = usePlannerQuery<Subtask[]>('tasks', datedPath ?? path, Boolean(datedPath))
+  const items = datedPath ? (dated.data ?? []) : task.subtasks
+  const canCheck = !task.seriesId || Boolean(datedPath)
+  const label = datedPath ? 'Checklist for ' + occurrenceDate : 'Checklist'
   return (
     <section className="section-gap">
-      <h3>Checklist</h3>
+      <h3>{label}</h3>
+      {task.seriesId && !datedPath && (
+        <p className="muted">Open a scheduled occurrence to check off items.</p>
+      )}
+      {datedPath && dated.isPending && <Loading label="Loading checklist…" />}
+      {datedPath && dated.error && (
+        <RequestFailure error={dated.error} retry={() => void dated.refetch()} />
+      )}
       <fieldset disabled={save.isPending}>
-        {!task.subtasks.length && <Empty>No checklist items.</Empty>}
-        {task.subtasks.map((item) => (
+        {!items.length && (!datedPath || dated.data) && <Empty>No checklist items.</Empty>}
+        {items.map((item) => (
           <div className="row" key={item.id}>
-            <Toggle
-              value={Boolean(item.completedAt)}
-              label={item.title}
-              onClick={() =>
-                save.mutate({
-                  path: path + '/' + item.id + '/completion',
-                  method: 'PUT',
-                  body: { completed: !item.completedAt },
-                })
-              }
-            />
+            {canCheck && (
+              <Toggle
+                value={Boolean(item.completedAt)}
+                label={item.title}
+                onClick={() =>
+                  save.mutate({
+                    path: (datedPath ?? path) + '/' + item.id + '/completion',
+                    method: 'PUT',
+                    body: { completed: !item.completedAt },
+                  })
+                }
+              />
+            )}
             <span className="row-title">{item.title}</span>
-            <button
-              type="button"
-              className="pill"
-              aria-label={'Remove ' + item.title}
-              onClick={() => save.mutate({ path: path + '/' + item.id, method: 'DELETE' })}
-            >
-              Remove
-            </button>
+            {!task.retired && (
+              <button
+                type="button"
+                className="pill"
+                aria-label={'Remove ' + item.title}
+                onClick={() => save.mutate({ path: path + '/' + item.id, method: 'DELETE' })}
+              >
+                Remove
+              </button>
+            )}
           </div>
         ))}
-        <form
-          className="select-row"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!title.trim() || save.isPending) return
-            save.mutate(
-              { path, method: 'POST', body: { title } },
-              { onSuccess: () => setTitle('') },
-            )
-          }}
-        >
-          <input
-            aria-label="New checklist item"
-            value={title}
-            maxLength={120}
-            required
-            onChange={(event) => setTitle(event.target.value)}
-          />
-          <button type="submit" className="pill">
-            Add item
-          </button>
-        </form>
+        {!task.retired && (
+          <form
+            className="select-row"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!title.trim() || save.isPending) return
+              save.mutate(
+                { path, method: 'POST', body: { title } },
+                { onSuccess: () => setTitle('') },
+              )
+            }}
+          >
+            <input
+              aria-label="New checklist item"
+              value={title}
+              maxLength={120}
+              required
+              onChange={(event) => setTitle(event.target.value)}
+            />
+            <button type="submit" className="pill">
+              Add item
+            </button>
+          </form>
+        )}
       </fieldset>
       {save.error && <ErrorNotice error={save.error} />}
     </section>

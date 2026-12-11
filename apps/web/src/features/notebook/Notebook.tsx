@@ -1,20 +1,250 @@
-import {usePlanner} from '../../shared/planner/context'
-import {useCallback,useRef,useState} from 'react'
-import {Bold,Italic,Underline,List,ListOrdered,Undo2,Redo2} from 'lucide-react'
-import {Add,Card,Empty} from '../../shared/ui/planner-ui'
-const tools=[
- {name:'Bold',icon:Bold,command:'bold'},{name:'Italic',icon:Italic,command:'italic'},{name:'Underline',icon:Underline,command:'underline'},
- {name:'Bulleted list',icon:List,command:'insertUnorderedList'},{name:'Numbered list',icon:ListOrdered,command:'insertOrderedList'},
- {name:'Undo',icon:Undo2,command:'undo'},{name:'Redo',icon:Redo2,command:'redo'}
-]
-export function Notebook(){
- const {data,day,save,edit}=usePlanner()
- const [selectedBook,setBook]=useState(''),[selectedPage,setPage]=useState('')
- const books=data.entries.filter(e=>e.kind==='notebook'),book=books.find(e=>e.id===selectedBook)??books[0]
- const pages=data.entries.filter(e=>e.kind==='note'&&e.parent===book?.id),page=pages.find(e=>e.id===selectedPage)??pages[0]
- const body=useRef<HTMLDivElement>(null)
- const pageRef=useRef(page)
- pageRef.current=page
- const setBody=useCallback((el:HTMLDivElement|null)=>{body.current=el;if(el)el.innerHTML=pageRef.current?.details??''},[])
- return <><div className="pagehead"><h1>Notebook</h1><button className="primary pill" onClick={()=>edit({kind:'notebook'})}>+ New notebook</button></div><div className="split reverse notebook"><div className="stack"><Card title="Notebooks">{books.map(e=><div className="select-row" key={e.id}><button className={'pill '+(book?.id===e.id?'active':'')} onClick={()=>{setBook(e.id);setPage('')}}>{e.title}</button><button className="pill" aria-label={'Edit notebook '+e.title} onClick={()=>edit({kind:'notebook',entry:e})}>Edit</button></div>)}</Card><Card title="Pages" action={book&&<Add label="Add page" onClick={()=>edit({kind:'note',parent:book.id})}/>}>{pages.map(e=><button className={'page-link '+(page?.id===e.id?'active':'')} key={e.id} onClick={()=>setPage(e.id)}>{e.title}</button>)}</Card></div>{page?<Card className="paper"><div className="editor-tools">{(['h1','h2','p'] as const).map((tag,i)=><button className="pill" key={tag} aria-label={['Heading 1','Heading 2','Paragraph'][i]} onMouseDown={ev=>ev.preventDefault()} onClick={()=>{body.current?.focus();document.execCommand('formatBlock',false,tag)}}>{['H1','H2','¶'][i]}</button>)}{tools.map(({name,icon:Icon,command})=><button className="round" key={name} title={name} aria-label={name} onMouseDown={ev=>ev.preventDefault()} onClick={()=>{body.current?.focus();document.execCommand(command)}}><Icon size={16}/></button>)}</div><div className="paper-title"><input key={page.id+page.title} aria-label="Page title" defaultValue={page.title} onBlur={ev=>{const title=ev.target.value.trim();if(title&&title!==page.title)save({...page,title})}}/><button className="pill" onClick={()=>edit({kind:'note',entry:page})}>Edit page</button></div><div className="writing" key={page.id} role="textbox" aria-label="Page content" aria-multiline="true" contentEditable suppressContentEditableWarning ref={setBody} onInput={ev=>save({...page,details:ev.currentTarget.innerHTML})} onPaste={ev=>{ev.preventDefault();document.execCommand('insertText',false,ev.clipboardData.getData('text/plain'))}}/></Card>:<Card><Empty>Choose or create a page to start writing.</Empty>{book&&<button className="pill primary" onClick={()=>edit({kind:'note',parent:book.id,date:day})}>New page</button>}</Card>}</div></>
+import { Pencil, Search, X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
+import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
+import { Add, Card, Empty, Modal } from '../../shared/ui/planner-ui'
+import { NoteEditor } from './note-editor'
+import type { NotebookSummary, NotePage } from './notebook-api'
+
+type Dialog = { label: string; path: string; title?: string; action: 'POST' | 'PUT' | 'DELETE' }
+
+export function Notebook() {
+  const [activeBook, selectBook] = useState<string>()
+  const [activePage, selectPage] = useState<string>()
+  const searchInput = useRef<HTMLInputElement>(null)
+  const [search, setSearch] = useState('')
+  const [dirty, setDirty] = useState(false)
+  const [dialog, setDialog] = useState<Dialog>()
+  const books = usePlannerQuery<NotebookSummary[]>('notebook', '/notebooks')
+  const book = books.data?.find(({ id }) => activeBook === id) ?? books.data?.[0]
+  const shelves = '/notebooks/' + book?.id
+  const pages = usePlannerQuery<NotebookSummary[]>(
+    'notebook',
+    shelves + '/pages?' + new URLSearchParams(search ? { q: search } : {}),
+    Boolean(book),
+  )
+  const pageId = activePage ?? pages.data?.[0]?.id
+  const path = shelves + '/pages/' + pageId
+  const page = usePlannerQuery<NotePage>('notebook', path, Boolean(book && pageId))
+
+  const pageData = page.data
+
+  function leave(): boolean {
+    return !dirty || window.confirm('Leave this page and discard unsaved changes?')
+  }
+
+  function select(id: string): void {
+    if (id === book?.id || !leave()) return
+    selectBook(id)
+    selectPage(undefined)
+    setSearch('')
+  }
+
+  return (
+    <>
+      <div className="pagehead">
+        <h1>Notebook</h1>
+        <button
+          type="button"
+          className="pill primary"
+          onClick={() => setDialog({ path: '/notebooks', label: 'New notebook', action: 'POST' })}
+        >
+          + New notebook
+        </button>
+      </div>
+      {books.isPending ? (
+        <Loading label="Loading notebooks…" />
+      ) : !books.data ? (
+        <RequestFailure error={books.error} retry={() => void books.refetch()} />
+      ) : (
+        <div className="split reverse notebook">
+          <div className="stack">
+            <Card title="Notebooks" className="planner-surface">
+              {!books.data.length && <Empty>No notebooks yet.</Empty>}
+              {books.data.map((item) => (
+                <div className="select-row" key={item.id}>
+                  <button
+                    type="button"
+                    className={'pill ' + (book?.id === item.id ? 'active' : '')}
+                    onClick={() => select(item.id)}
+                  >
+                    {item.title}
+                  </button>
+                  <button
+                    type="button"
+                    className="edit"
+                    aria-label={'Edit notebook ' + item.title}
+                    onClick={() =>
+                      setDialog({
+                        path: '/notebooks/' + item.id,
+                        label: 'Edit notebook',
+                        title: item.title,
+                        action: 'PUT',
+                      })
+                    }
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </Card>
+            {book && (
+              <Card
+                title="Pages"
+                className="planner-surface"
+                action={
+                  <Add
+                    label="Add page"
+                    onClick={() =>
+                      setDialog({ path: shelves + '/pages', label: 'New page', action: 'POST' })
+                    }
+                  />
+                }
+              >
+                <div className="notebook-search">
+                  <Search size={17} aria-hidden="true" />
+                  <input
+                    ref={searchInput}
+                    type="search"
+                    aria-label="Search pages"
+                    placeholder="Search pages"
+                    maxLength={80}
+                    value={search}
+                    onChange={(event) => {
+                      if (!activePage && pageId) selectPage(pageId)
+                      setSearch(event.target.value)
+                    }}
+                  />
+                  {search && (
+                    <button
+                      className="round"
+                      type="button"
+                      aria-label="Clear page search"
+                      onClick={() => {
+                        setSearch('')
+                        searchInput.current?.focus()
+                      }}
+                    >
+                      <X size={15} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                {pages.isPending ? (
+                  <Loading label="Finding pages…" />
+                ) : !pages.data ? (
+                  <RequestFailure error={pages.error} retry={() => void pages.refetch()} />
+                ) : !pages.data.length ? (
+                  <Empty>{search ? 'No matching pages.' : 'No pages yet.'}</Empty>
+                ) : (
+                  pages.data.map((summary) => (
+                    <button
+                      type="button"
+                      className={'page-link ' + (summary.id === pageId ? 'active' : '')}
+                      key={summary.id}
+                      onClick={() => {
+                        if (summary.id !== pageId && leave()) selectPage(summary.id)
+                      }}
+                    >
+                      {summary.title}
+                    </button>
+                  ))
+                )}
+              </Card>
+            )}
+          </div>
+          {book && pageId ? (
+            page.isPending ? (
+              <Loading label="Opening page…" />
+            ) : pageData ? (
+              <NoteEditor
+                key={pageId}
+                page={pageData}
+                path={path}
+                onDirty={setDirty}
+                onDelete={() =>
+                  setDialog({
+                    path,
+                    label: 'Delete page',
+                    title: pageData.title,
+                    action: 'DELETE',
+                  })
+                }
+              />
+            ) : (
+              <RequestFailure error={page.error} retry={() => void page.refetch()} />
+            )
+          ) : (
+            <Card>
+              <Empty>Choose or create a page to start writing.</Empty>
+            </Card>
+          )}
+        </div>
+      )}
+      {dialog && (
+        <NotebookDialog
+          dialog={dialog}
+          close={(deleted) => {
+            setDialog(undefined)
+            if (deleted) {
+              selectPage(undefined)
+              setDirty(false)
+            }
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+function NotebookDialog({ dialog, close }: { dialog: Dialog; close: (deleted?: boolean) => void }) {
+  const save = usePlannerWrite('notebook')
+  const [remove, setRemove] = useState(dialog.action === 'DELETE')
+
+  function submit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault()
+    if (save.isPending) return
+    const title = String(new FormData(event.currentTarget).get('title') ?? '')
+    save.mutate(
+      {
+        path: dialog.path,
+        method: remove ? 'DELETE' : dialog.action,
+        ...(remove ? {} : { body: { title } }),
+      },
+      { onSuccess: () => close(remove) },
+    )
+  }
+
+  return (
+    <Modal
+      title={remove && dialog.action === 'PUT' ? 'Delete notebook' : dialog.label}
+      onClose={() => close()}
+    >
+      <form className="form" onSubmit={submit}>
+        <fieldset className="form" disabled={save.isPending}>
+          {remove ? (
+            <p>
+              Delete {dialog.title}? {dialog.action === 'PUT' && 'Its pages will also be deleted.'}
+            </p>
+          ) : (
+            <label>
+              Name
+              <input name="title" autoFocus required maxLength={120} defaultValue={dialog.title} />
+            </label>
+          )}
+          <div className="form-actions">
+            {!remove && dialog.action === 'PUT' && (
+              <button type="button" className="pill danger" onClick={() => setRemove(true)}>
+                Delete notebook
+              </button>
+            )}
+            <button className={'pill ' + (remove ? 'danger' : 'primary')}>
+              {remove ? 'Confirm deletion' : 'Save'}
+            </button>
+          </div>
+        </fieldset>
+        {save.error && <ErrorNotice error={save.error} />}
+      </form>
+    </Modal>
+  )
 }

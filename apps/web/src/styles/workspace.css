@@ -453,3 +453,186 @@ button:disabled {
   min-width: 0;
   flex: 1;
 }
+
+.notification-bell {
+  position: relative;
+}
+
+.notification-badge {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  min-width: 1.25rem;
+  padding: 0.08rem 0.18rem;
+  border-radius: 100px;
+  color: var(--paper);
+  background: var(--ink);
+  line-height: 1.05rem;
+  font-size: 0.66rem;
+  text-align: center;
+}
+
+.notification-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-page > .segment {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.note-content .tiptap {
+  min-height: 14rem;
+  overflow-wrap: anywhere;
+}
+
+dialog.quick-editor {
+  width: min(34rem, calc(100% - 2rem));
+  border-radius: 24px;
+  padding: clamp(1rem, 4vw, 1.5rem);
+}
+
+.quick-editor .form {
+  gap: 14px;
+}
+
+.quick-editor :is(input:not([type='radio'], [type='checkbox']), select, textarea) {
+  min-height: 42px;
+  padding: 9px 11px;
+  border-radius: 12px;
+}
+
+.quick-editor .form > .fields {
+  align-items: end;
+}
+
+.quick-editor .form-actions {
+  margin-top: 6px;
+}
+
+.quick-options > summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: .86rem;
+}
+
+.quick-options > .form,
+.quick-editor form + .quick-options {
+  margin-top: 12px;
+}
+
+.money-card,
+.task-card {
+  border-radius: 21px;
+}
+
+.quick-editor .pill,
+.quick-editor .round,
+.money-card .pill,
+.task-card .pill,
+.money-card .round.primary,
+.money-card .check {
+  border-radius: 999px;
+}
+
+.quick-editor .quick-date {
+  max-width: 15rem;
+}
+
+.money-card .round.primary {
+  width: 33px;
+  height: 33px;
+}
+
+.money-summaries {
+  display: grid;
+  gap: 16px;
+}
+
+.money-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.money-summary .hero-score {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  .money-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+.subtle-add .round.primary {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--soft) !important;
+  color: var(--ink) !important;
+}
+
+.quick-task-form { margin-bottom: 18px; }
+.quick-task-form .form { gap: 9px; }
+.quick-task-form .primary { justify-self: start; border-radius: 999px; }
+.quick-task-line {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: minmax(0, 1fr) 4.5rem 4rem;
+}
+.quick-task-line > * { width: 100%; min-height: 39px; border-radius: 11px; }
+.carry-all { margin-bottom: 8px; }
+
+.calendar-card, .calendar-highlights, .grocery-card { border-radius: 23px; }
+.calendar-card .calendar-scroll { border-radius: 15px; }
+.calendar-card .event-chip { border-radius: 9px; }
+.grocery-list-picker {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  text-align: left;
+}
+.grocery-list-picker small { font-variant-numeric: tabular-nums; flex: none; }
+.grocery-quick-form { margin-bottom: 10px; }
+.grocery-quick-form fieldset {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 4.5rem auto;
+  gap: 7px;
+}
+.grocery-quick-form input { width: 100%; min-height: 39px; border-radius: 11px; }
+.grocery-quick-form .round.primary { width: 34px; height: 34px; border-radius: 50%; }
+.grocery-item { min-height: 45px; border-bottom: 1px solid var(--line); }
+.grocery-item .check { width: 23px; height: 23px; border-radius: 50%; }
+.grocery-item .check.checked { background: var(--sage); color: #182313; border-color: transparent; }
+.grocery-item[data-purchased='true'] .row-title { text-decoration: line-through; color: var(--muted); }
+.grocery-quantity { border-radius: 999px; background: var(--soft); padding: 2px 8px; }
+.grocery-actions { position: relative; }
+.grocery-actions summary { cursor: pointer; list-style: none; display: grid; place-items: center; }
+.grocery-actions summary::-webkit-details-marker { display: none; }
+.grocery-action-panel {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0;
+  top: calc(100% + 4px);
+  min-width: 130px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 5px 16px #24170f24;
+}
+.grocery-action-panel button { display: block; width: 100%; text-align: start; border-radius: 8px; padding: 6px 8px; }
+.grocery-action-panel button:disabled { opacity: .45; }
+.grocery-card:has(.grocery-actions[open]) { position: relative; z-index: 2; }

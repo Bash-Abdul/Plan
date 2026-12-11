@@ -3,8 +3,12 @@ import { Link } from 'react-router'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import { usePlannerQuery } from '../../shared/api/planner-queries'
 import { asDate, dateKey, fmt, shift, short } from '../../shared/planner/model'
-import { datesInWeek, usePlannerDate } from '../../shared/planner/planner-date'
-import { Card, DateBar, Empty, Segment } from '../../shared/ui/planner-ui'
+import {
+  datesInWeek,
+  usePlannerDate,
+  usePlannerRecordLink,
+} from '../../shared/planner/planner-date'
+import { Add, Card, DateBar, Empty, Segment } from '../../shared/ui/planner-ui'
 import { useWorkspace } from '../workspace/workspace-context'
 import { eventTime } from './calendar-api'
 import type { CalendarEvent, CalendarPage } from './calendar-api'
@@ -28,6 +32,7 @@ function calendarDays(day: string, view: View, firstDay: number): string[] {
 export function Calendar() {
   const { day, today, setDay, firstDay } = usePlannerDate()
   const { preferences } = useWorkspace()
+  const link = usePlannerRecordLink()
   const [view, setView] = useState<View>('Month')
   const [editor, edit] = useState<{ day: string; event?: CalendarEvent } | null>(null)
   const days = calendarDays(day, view, firstDay)
@@ -37,10 +42,32 @@ export function Calendar() {
     'calendar',
     '/calendar?' + new URLSearchParams({ from, to }),
   )
+  const monthDays = calendarDays(day, 'Month', firstDay)
+  const monthFrom = day.slice(0, 7) + '-01'
+  const monthTo = dateKey(new Date(asDate(day).getFullYear(), asDate(day).getMonth() + 1, 1))
+  const monthQuery = usePlannerQuery<CalendarPage>(
+    'calendar',
+    '/calendar?' +
+      new URLSearchParams({ from: monthDays[0], to: shift(monthDays[monthDays.length - 1], 1) }),
+    view !== 'Month',
+  )
+  const monthData = view === 'Month' ? query : monthQuery
+  const highlights = (monthData.data?.events ?? [])
+    .filter(
+      (event) =>
+        event.displayStart < monthTo &&
+        event.displayEnd > monthFrom &&
+        event.occurrenceState !== 'skipped',
+    )
+    .sort((a, b) => a.displayStart.localeCompare(b.displayStart))
+  const upcomingHighlights = highlights.filter((event) => event.displayEnd > today)
+  const highlighted = upcomingHighlights.length
+    ? upcomingHighlights.slice(0, 5)
+    : highlights.slice(-5)
   const editing = usePlannerQuery<CalendarEvent>(
     'calendar',
-    '/calendar/events/' + editor?.event?.id,
-    Boolean(editor?.event?.id),
+    '/calendar/events/' + (link.recordId ?? editor?.event?.id),
+    Boolean(link.recordId ?? editor?.event?.id),
   )
   const events = (date: string) =>
     (query.data?.events ?? []).filter(
@@ -59,14 +86,21 @@ export function Calendar() {
     } else setDay(shift(day, direction * (view === 'Week' ? 7 : 1)))
   }
 
+  const linked = link.recordId ? events(day).find((event) => event.id === link.recordId) : undefined
+  const editId = link.recordId ?? editor?.event?.id
+  const closeEditor = () => {
+    edit(null)
+    link.clear()
+  }
+
   return (
     <>
       <div className="pagehead">
         <h1>Calendar</h1>
         <Segment values={['Month', 'Week', 'Day']} value={view} onChange={setView} />
-        <button className="pill primary" onClick={() => edit({ day })}>
-          + Add event
-        </button>
+        <span className="subtle-add">
+          <Add label="Add event" onClick={() => edit({ day })} />
+        </span>
       </div>
       <DateBar
         label={
@@ -183,18 +217,46 @@ export function Calendar() {
               </div>
             )}
           </Card>
+          <Card title="This month’s highlights" className="calendar-highlights section-gap">
+            {monthData.isPending && <Loading label="Loading monthly highlights…" />}
+            {monthData.error && <ErrorNotice error={monthData.error} />}
+            {monthData.data &&
+              (highlighted.length ? (
+                highlighted.map((event) => (
+                  <div className="row" key={event.id + ':' + (event.occurrenceDate ?? '')}>
+                    <Link
+                      className="row-title scheduled-link"
+                      to={
+                        '/calendar?' +
+                        new URLSearchParams({
+                          date: event.displayStart < monthFrom ? monthFrom : event.displayStart,
+                          record: event.id,
+                        })
+                      }
+                    >
+                      {event.title}
+                    </Link>
+                    <small className="meta">
+                      {short(event.displayStart < monthFrom ? monthFrom : event.displayStart)}
+                    </small>
+                  </div>
+                ))
+              ) : (
+                <Empty>No events this month.</Empty>
+              ))}
+          </Card>
         </>
       )}
       {editor && !editor.event && <EventEditor day={editor.day} close={() => edit(null)} />}
-      {editor?.event && editing.data?.id === editor.event.id && (
+      {editId && editing.data?.id === editId && (
         <EventEditor
           event={editing.data}
-          occurrence={editor.event}
-          day={editor.day}
-          close={() => edit(null)}
+          occurrence={editor?.event ?? linked}
+          day={editor?.day ?? day}
+          close={closeEditor}
         />
       )}
-      {editor?.event && editing.isError && (
+      {editId && editing.isError && (
         <RequestFailure error={editing.error} retry={() => void editing.refetch()} />
       )}
     </>

@@ -4,7 +4,16 @@ import { useWorkspace } from '../../features/workspace/workspace-context'
 import { api, apiVoid } from './client'
 import type { ApiOptions } from './client'
 
-type PlannerDomain = 'tasks' | 'calendar' | 'routines' | 'today'
+type PlannerDomain =
+  | 'tasks'
+  | 'calendar'
+  | 'routines'
+  | 'today'
+  | 'groceries'
+  | 'self-care'
+  | 'fitness'
+  | 'notebook'
+  | 'money'
 
 export function usePlannerQuery<T>(domain: PlannerDomain, path: string, enabled = true) {
   const { account, preferences } = useWorkspace()

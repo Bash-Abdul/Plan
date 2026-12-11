@@ -13,6 +13,9 @@ export function SettingsLayout() {
         <NavLink className="pill" to="preferences">
           Preferences
         </NavLink>
+        <NavLink className="pill" to="notifications">
+          Notifications
+        </NavLink>
         <NavLink className="pill" to="profile">
           Profile
         </NavLink>

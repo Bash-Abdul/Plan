@@ -16,6 +16,14 @@ export interface Environment {
   trustedOrigins: readonly string[]
   port: number
   bodyLimitBytes: number
+  workerConcurrency: number
+  email: {
+    provider: 'capture' | 'resend'
+    key?: string
+    webhook?: string
+    from: string
+    webOrigin: string
+  }
 }
 
 function required(env: NodeJS.ProcessEnv, key: string): string {
@@ -75,5 +83,38 @@ export function loadEnvironment(env: NodeJS.ProcessEnv): Environment {
     1024,
     MAX_BODY_LIMIT_BYTES,
   )
-  return { mode, databaseUrl, secret, baseUrl, trustedOrigins, port, logLevel, bodyLimitBytes }
+  const provider = env.EMAIL_PROVIDER ?? (production ? 'resend' : 'capture')
+  if (
+    (provider !== 'capture' && provider !== 'resend') ||
+    (mode === 'test' && provider !== 'capture') ||
+    (production && provider !== 'resend')
+  ) {
+    throw new EnvironmentError('EMAIL_PROVIDER is invalid for this environment')
+  }
+  const key = provider === 'resend' ? required(env, 'RESEND_API_KEY') : undefined
+  if (key && !/^re_[a-zA-Z0-9_-]+$/.test(key))
+    throw new EnvironmentError('RESEND_API_KEY has an invalid format')
+  const webhook = env.RESEND_WEBHOOK_SECRET || undefined
+  if (webhook && !/^whsec_[A-Za-z0-9+/=]+$/.test(webhook))
+    throw new EnvironmentError('RESEND_WEBHOOK_SECRET has an invalid format')
+  const from =
+    provider === 'resend' ? required(env, 'EMAIL_FROM') : 'Dayfold <test@example.invalid>'
+  if (!/^(?:[^<>\r\n]+ <)?[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>?$/.test(from))
+    throw new EnvironmentError('EMAIL_FROM must be a sender email address')
+  const webOrigin = origin(env.WEB_APP_ORIGIN ?? webOrigins[0], 'WEB_APP_ORIGIN', production)
+  if (!webOrigins.includes(webOrigin))
+    throw new EnvironmentError('WEB_APP_ORIGIN must appear in WEB_ORIGINS')
+  const workerConcurrency = integer(env.WORKER_CONCURRENCY ?? '2', 'WORKER_CONCURRENCY', 1, 16)
+  return {
+    mode,
+    databaseUrl,
+    secret,
+    baseUrl,
+    trustedOrigins,
+    port,
+    logLevel,
+    bodyLimitBytes,
+    workerConcurrency,
+    email: { provider, key, webhook, from, webOrigin },
+  }
 }

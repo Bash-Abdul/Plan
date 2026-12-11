@@ -154,3 +154,279 @@
     font-size: clamp(1.9rem, 7.5vw, 3rem);
   }
 }
+
+.today-summary {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.summary-percent {
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.today-summary .progress {
+  margin-bottom: 10px;
+}
+
+.summary-entry {
+  border: 0;
+  border-radius: 10px;
+  padding: 6px 8px;
+  margin-bottom: 3px;
+  background: color-mix(in srgb, var(--summary-tint, var(--soft)) 28%, transparent);
+}
+
+.today-summary-amber {
+  --summary-tint: var(--tint-honey);
+}
+.today-summary-sage {
+  --summary-tint: var(--tint-leaf);
+}
+.today-summary-blush {
+  --summary-tint: var(--tint-rose);
+}
+
+.summary-entry[data-done='true'] .summary-entry-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.summary-step {
+  margin-inline-start: 12px;
+}
+.summary-entry .check {
+  border-radius: 50%;
+}
+
+.summary-open {
+  align-self: flex-start;
+  margin-top: auto;
+  padding-block: 10px 0;
+  color: var(--accent-ink);
+  font-size: 0.83rem;
+}
+
+.summary-open:hover {
+  text-decoration: underline;
+}
+
+.coming-calendar {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  border-radius: 999px;
+}
+
+.today-page .today-summaries {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+}
+.today-page :is(.today-summary, .today-columns .card) {
+  border-radius: 21px;
+  padding: clamp(15px, 1.6vw, 22px);
+}
+.today-page .today-columns {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.97fr) minmax(0, 1fr);
+}
+.today-page .today-columns.without-trackers {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.today-agenda,
+.today-trackers,
+.today-updates {
+  min-width: 0;
+}
+.summary-caption {
+  color: var(--muted);
+  font-size: 0.81rem;
+  margin-bottom: 6px;
+}
+.today-summary .summary-entry {
+  background: transparent;
+}
+.today-summary .summary-step {
+  background: transparent;
+}
+.today-summary .progress {
+  margin-bottom: 6px;
+}
+.today-updates .summary-open {
+  margin: 0;
+  padding: 0;
+}
+.schedule-row {
+  min-height: 43px;
+  gap: 7px;
+}
+.schedule-row:last-child {
+  border-bottom: 0;
+}
+.schedule-row .agenda-time {
+  width: 4.8rem;
+  flex: none;
+}
+.today-backlog .backlog-row {
+  padding-block: 8px;
+}
+.backlog-date {
+  color: var(--muted);
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+.backlog-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.backlog-actions .backlog-move {
+  background: transparent;
+  border-radius: 999px;
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+}
+.backlog-actions .backlog-move:hover:not(:disabled) {
+  background: var(--soft);
+}
+.schedule-status {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+.schedule-status.schedule-event {
+  background: var(--blue);
+}
+.schedule-status:is(.schedule-workout, .schedule-meal, .schedule-habit) {
+  background: var(--sage);
+}
+.schedule-status:is(.schedule-routine, .schedule-activity) {
+  background: var(--blush);
+}
+.schedule-status.is-done {
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: center;
+  background: var(--sage);
+  color: #16230f;
+}
+.upcoming-row {
+  min-height: 35px;
+  border: 0;
+}
+.today-trackers {
+  scroll-margin-top: 12px;
+}
+.tracker-group {
+  min-width: 0;
+  margin-block: 0 7px;
+}
+.tracker-group + .tracker-group {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.tracker-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 29px;
+  margin-bottom: 4px;
+}
+.tracker-heading h3 {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.tracker-meta {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  min-height: 26px;
+}
+.tracker-water-extra {
+  display: inline-flex;
+  gap: 3px;
+}
+.tracker-water-extra .round {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+.tracker-water,
+.tracker-scale {
+  display: grid;
+  gap: 4px;
+}
+.tracker-water {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.tracker-scale {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.tracker-water button,
+.tracker-scale button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 34px;
+  border-radius: 9px;
+  background: var(--soft);
+  font-size: clamp(0.65rem, 1vw, 0.8rem);
+}
+.tracker-water button {
+  color: color-mix(in srgb, var(--blue) 65%, var(--ink));
+}
+.tracker-water button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--tint-sky);
+}
+.tracker-scale button[aria-pressed='true'] {
+  color: var(--on-active);
+  background: var(--active);
+}
+@media (max-width: 1000px) {
+  .today-page .today-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  .today-page .today-columns,
+  .today-page .today-columns.without-trackers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.schedule-status:is(.schedule-task, .schedule-workout):not(.is-done) {
+  width: 19px;
+  height: 19px;
+  border: 1px solid var(--muted);
+  background: transparent;
+}
+
+.schedule-routine summary {
+  cursor: pointer;
+  list-style: none;
+}
+.schedule-routine summary::-webkit-details-marker {
+  display: none;
+}
+.schedule-routine[open] summary > svg {
+  transform: rotate(180deg);
+}
+.schedule-routine-steps {
+  padding: 4px 0 8px clamp(12px, 4vw, 72px);
+}
+.schedule-routine-steps .summary-step {
+  background: transparent;
+}
+.schedule-row[data-done='true'] > .row-title {
+  color: var(--muted);
+  text-decoration: line-through;
+}

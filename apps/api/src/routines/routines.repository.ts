@@ -29,10 +29,17 @@ export class RoutinesRepository {
     })
   }
 
-  scheduled(userId: string, kinds: RuleKind[], from: string, to: string): Promise<RuleRecord[]> {
+  scheduled(
+    userId: string,
+    kinds: RuleKind[],
+    from: string,
+    to: string,
+    id?: string,
+  ): Promise<RuleRecord[]> {
     return this.db.persistence.rule.findMany({
       where: {
         userId,
+        id,
         kind: { in: kinds },
         series: {
           versions: {
@@ -126,14 +133,22 @@ export class RoutinesRepository {
     })
   }
 
-  async addStep(ruleId: string, label: string, position: number, createdOn: string): Promise<void> {
-    await this.db.persistence.routineStep.create({ data: { ruleId, label, position, createdOn } })
+  async addStep(
+    ruleId: string,
+    label: string,
+    note: string | null,
+    position: number,
+    createdOn: string,
+  ): Promise<void> {
+    await this.db.persistence.routineStep.create({
+      data: { ruleId, label, note, position, createdOn },
+    })
   }
 
   async changeStep(
     ruleId: string,
     id: string,
-    change: Partial<Pick<Step, 'label' | 'position' | 'retiredOn'>>,
+    change: Partial<Pick<Step, 'label' | 'note' | 'position' | 'retiredOn'>>,
   ): Promise<void> {
     await this.db.persistence.routineStep.update({ where: { ruleId, id }, data: change })
   }

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  Bell,
   CalendarDays,
   ChevronRight,
   Dumbbell,
@@ -17,6 +16,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Link, NavLink } from 'react-router'
+import { NotificationBell } from '../features/notifications/notification-center'
 import { MODULES, useSavePreferences } from '../features/workspace/workspace-api'
 import type { ModuleId, ModuleSetting } from '../features/workspace/workspace-api'
 import { useWorkspace } from '../features/workspace/workspace-context'
@@ -92,7 +92,7 @@ export function WorkspaceHeader({
 }) {
   const { account, effectiveTheme } = useWorkspace()
   const save = useSavePreferences(account.id)
-  const [dialog, setDialog] = useState<'search' | 'reminders' | null>(null)
+  const [dialog, setDialog] = useState<'search' | null>(null)
   const activeModules = modules.filter(({ enabled }) => enabled)
   const nextTheme = effectiveTheme === 'dark' ? 'light' : 'dark'
   const themeLabel = 'Switch to ' + nextTheme + ' mode'
@@ -127,16 +127,7 @@ export function WorkspaceHeader({
           >
             <Search size={17} />
           </button>
-          <button
-            type="button"
-            className="round"
-            title="Reminders"
-            aria-label="Open reminders"
-            aria-haspopup="dialog"
-            onClick={() => setDialog('reminders')}
-          >
-            <Bell size={17} />
-          </button>
+          <NotificationBell />
           <button
             type="button"
             className="round"
@@ -159,14 +150,6 @@ export function WorkspaceHeader({
       )}
       {dialog === 'search' && (
         <PlannerSearch modules={activeModules} close={() => setDialog(null)} />
-      )}
-      {dialog === 'reminders' && (
-        <Modal title="Reminders" onClose={() => setDialog(null)}>
-          <p className="empty">Planner reminders will appear here once they’re connected.</p>
-          <Link className="pill" to="/today" onClick={() => setDialog(null)}>
-            Go to Today
-          </Link>
-        </Modal>
       )}
     </>
   )

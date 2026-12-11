@@ -3,7 +3,6 @@ import type { RouteObject } from 'react-router'
 import type { ComponentType } from 'react'
 import { LoginPage, RegisterPage } from '../features/auth/auth-page'
 import type { ModuleId } from '../features/workspace/workspace-api'
-import { domainPreview } from '../shared/planner/preview'
 import { NotFound, RouteFailure } from './feedback'
 import {
   AccountGate,
@@ -57,6 +56,24 @@ export const router = createBrowserRouter([
               { path: 'register', Component: RegisterPage },
             ],
           },
+          {
+            path: 'forgot-password',
+            ...lazyContent(async () => ({
+              Component: (await import('../features/auth/account-security')).ForgotPassword,
+            })),
+          },
+          {
+            path: 'reset-password',
+            ...lazyContent(async () => ({
+              Component: (await import('../features/auth/account-security')).ResetPassword,
+            })),
+          },
+          {
+            path: 'verify-email',
+            ...lazyContent(async () => ({
+              Component: (await import('../features/auth/account-security')).VerifyEmail,
+            })),
+          },
           { path: '*', Component: NotFound },
         ],
       },
@@ -100,23 +117,19 @@ export const router = createBrowserRouter([
                     Component: (await import('../features/calendar/Calendar')).Calendar,
                   })),
                   moduleRoute('groceries', async () => ({
-                    Component: domainPreview(
-                      (await import('../features/groceries/Groceries')).Groceries,
-                    ),
+                    Component: (await import('../features/groceries/Groceries')).Groceries,
                   })),
                   moduleRoute('self-care', async () => ({
                     Component: (await import('../features/self-care/SelfCare')).SelfCare,
                   })),
                   moduleRoute('fitness', async () => ({
-                    Component: domainPreview((await import('../features/fitness/Fitness')).Fitness),
+                    Component: (await import('../features/fitness/Fitness')).Fitness,
                   })),
                   moduleRoute('notebook', async () => ({
-                    Component: domainPreview(
-                      (await import('../features/notebook/Notebook')).Notebook,
-                    ),
+                    Component: (await import('../features/notebook/Notebook')).Notebook,
                   })),
                   moduleRoute('money', async () => ({
-                    Component: domainPreview((await import('../features/money/Money')).Money),
+                    Component: (await import('../features/money/Money')).Money,
                   })),
                   moduleRoute('rules', async () => ({
                     Component: (await import('../features/rules/Rules')).Rules,
@@ -148,6 +161,14 @@ export const router = createBrowserRouter([
                         ...lazyContent(async () => ({
                           Component: (await import('../features/settings/preferences-page'))
                             .PreferencesPage,
+                        })),
+                      },
+                      {
+                        path: 'notifications',
+                        ...lazyContent(async () => ({
+                          Component: (
+                            await import('../features/notifications/notification-settings')
+                          ).NotificationSettings,
                         })),
                       },
                       {

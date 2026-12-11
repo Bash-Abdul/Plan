@@ -16,13 +16,13 @@ Browser routing, cookie authentication, onboarding, account preferences and work
 
 Tasks, Calendar, commitments, habits, routines and dated recurrence use authenticated APIs and PostgreSQL. Today aggregates enabled domains. Application persistence runs through domain repositories. See the [Stage 3B engineering review](STAGE-3B.md).
 
-## Stage 3C — Communication and asynchronous infrastructure (planned)
+## Stage 3C — Communication and asynchronous infrastructure
 
-Review email delivery, background jobs, scheduling, reminder policy, notifications and deployment-aware rate limiting. Establish delivery and recovery semantics before connecting the Stage 3B domain operations.
+PostgreSQL-backed jobs, an independent worker, account-security email, planner reminders, a persistent inbox, signed delivery webhooks and application rate limits. See [Stage 3C](STAGE-3C.md).
 
-## Stage 4 — Remaining domains (not started)
+## Stage 4 — Product domains
 
-Integrate Groceries, Fitness, Self-care products, Notebook, Money and remaining personal trackers.
+Groceries, Self-care activities and check-ins, Fitness, Notebook and Money are now connected to PostgreSQL. Today combines scheduled meals, workout plans and check-ins with its existing planner projections. See the [Stage 4 engineering review](STAGE-4.md).
 
 ## Stage 5 — Production release (not started)
 
@@ -32,4 +32,4 @@ Complete integration testing, accessibility, security, deployment configuration 
 
 Introduce an Expo/React Native/TypeScript application consuming the existing API.
 
-Stage 3B stops here for review before Stage 3C.
+Stage 4 stops here for review before Stage 5.

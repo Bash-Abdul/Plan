@@ -22,8 +22,8 @@
   --tint-rose: #efd3d5;
   --tint-leaf: #dce7d3;
   --tint-lilac: #e4dcee;
-  --heading: Georgia, "Times New Roman", serif;
-  font-family: system-ui, sans-serif;
+  --heading: Poppins, system-ui, sans-serif;
+  font-family: Poppins, system-ui, sans-serif;
 }
 :root[data-theme=dark] {
   --page: #241f22;

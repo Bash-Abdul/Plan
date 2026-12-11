@@ -4,9 +4,12 @@ import {
   PreconditionFailedException,
   UnauthorizedException,
 } from '@nestjs/common'
+import type { Response } from 'express'
 import type { CanActivate, ExecutionContext } from '@nestjs/common'
 import { ENV } from '../config/environment.js'
 import type { Environment } from '../config/environment.js'
+import { API_PREFIX } from '../http/api-paths.js'
+import { AccountRateLimit } from './account-rate-limit.js'
 import { AUTH } from './auth.factory.js'
 import type { Auth } from './auth.factory.js'
 import type { AuthenticatedRequest } from './auth.types.js'
@@ -21,6 +24,7 @@ export class SessionGuard implements CanActivate {
   constructor(
     @Inject(AUTH) private readonly auth: Auth,
     @Inject(ENV) private readonly env: Environment,
+    private readonly limits: AccountRateLimit,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -34,6 +38,17 @@ export class SessionGuard implements CanActivate {
       throw new PreconditionFailedException('The signed-in account has changed')
     }
     const { id, name, email, emailVerified } = session.user
+    const isRead = request.method === 'GET' || request.method === 'HEAD'
+    const path = request.path
+    const policy =
+      request.method === 'POST' && path === '/' + API_PREFIX + '/reminders'
+        ? 'reminder'
+        : path.startsWith('/' + API_PREFIX + '/notifications')
+          ? 'inbox'
+          : isRead
+            ? 'read'
+            : 'write'
+    this.limits.enforce(id, policy, context.switchToHttp().getResponse<Response>())
     request.identity = { id, name, email, emailVerified }
     return true
   }

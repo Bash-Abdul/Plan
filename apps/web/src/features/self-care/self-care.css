@@ -1,0 +1,115 @@
+.self-care-page .pagehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.self-care-page .pagehead .planner-heading-actions {
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.self-care-page .segment,
+.self-care-page .datebar .round,
+.self-care-page .datebar .pill,
+.self-care-page .planner-subhead .pill,
+.self-care-page .week-strip button:not(.active) {
+  background: var(--card);
+}
+
+.self-care-page .datebar .round {
+  border-radius: 50%;
+}
+
+.self-care-page .planner-subhead {
+  margin-block: 18px 12px;
+}
+
+.self-care-page .planner-subhead h2,
+.care-routine-heading h3 {
+  margin: 0;
+  font-size: 1.16rem;
+  font-weight: 600;
+}
+
+.self-care-page .routine-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.care-activity-action {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.care-routine-heading,
+.care-routine-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.care-routine-heading h3 {
+  overflow-wrap: anywhere;
+}
+
+.care-routine-heading .planner-heading-actions {
+  flex-shrink: 0;
+}
+
+.care-routine-heading .edit {
+  color: var(--muted);
+}
+
+.care-routine-heading .pill {
+  background: transparent;
+  border: 1px solid var(--line);
+}
+
+.care-routine-meta {
+  margin-block: 10px 9px;
+  color: var(--muted);
+  font-size: 0.83rem;
+}
+
+.care-routine .routine-step-row {
+  min-height: 41px;
+  padding-block: 7px;
+}
+
+.care-routine .routine-step-row .row-title {
+  font-size: inherit;
+  font-weight: 500;
+}
+
+.care-routine .routine-step-row .summary-entry-title {
+  text-decoration: none;
+}
+
+:root:not([data-theme='dark']) .care-routine .routine-step-row .check.checked {
+  background: #667e56;
+  border-color: #667e56;
+  color: white;
+}
+
+@media (min-width: 761px) {
+  .self-care-page > .week-wrap .week-strip button {
+    min-height: 74px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .self-care-page .routine-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .self-care-page .routine-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

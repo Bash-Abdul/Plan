@@ -24,30 +24,19 @@ export function readRepeat(form: FormData): RepeatRule {
 export function RecurrenceFields({
   initial,
   existingSeries = false,
+  compact = false,
+  choices = frequencies,
+  showEndDate = true,
 }: {
   initial?: RepeatRule | null
   existingSeries?: boolean
+  compact?: boolean
+  choices?: readonly RepeatRule['frequency'][]
+  showEndDate?: boolean
 }) {
   const [frequency, setFrequency] = useState(initial?.frequency ?? 'once')
-  return (
+  const scheduleOptions = (
     <>
-      <label>
-        Repeat
-        <select
-          name="repeat"
-          value={frequency}
-          onChange={(event) => {
-            const value = frequencies.find((value) => value === event.target.value)
-            if (value) setFrequency(value)
-          }}
-        >
-          {frequencies.map((value) => (
-            <option key={value} value={value}>
-              {labels[value]}
-            </option>
-          ))}
-        </select>
-      </label>
       {frequency === 'weekly' && (
         <fieldset>
           <legend>Repeat on</legend>
@@ -67,11 +56,40 @@ export function RecurrenceFields({
           <small>Leave blank to repeat on the start day of the week.</small>
         </fieldset>
       )}
-      {frequency !== 'once' && (
+      {showEndDate && frequency !== 'once' && (
         <label>
           Repeat until
           <input name="repeatUntil" type="date" defaultValue={initial?.until ?? ''} />
         </label>
+      )}
+    </>
+  )
+  return (
+    <>
+      <label>
+        {compact ? 'Frequency' : 'Repeat'}
+        <select
+          name="repeat"
+          value={frequency}
+          onChange={(event) => {
+            const value = frequencies.find((value) => value === event.target.value)
+            if (value) setFrequency(value)
+          }}
+        >
+          {choices.map((value) => (
+            <option key={value} value={value}>
+              {compact && value === 'once' ? 'One-off' : labels[value]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {compact && frequency !== 'once' ? (
+        <details className="quick-options">
+          <summary>Schedule options</summary>
+          <div className="form">{scheduleOptions}</div>
+        </details>
+      ) : (
+        scheduleOptions
       )}
       {existingSeries && (
         <small>Repeat and timing changes to an existing series start tomorrow.</small>

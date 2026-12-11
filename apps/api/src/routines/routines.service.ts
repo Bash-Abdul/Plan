@@ -37,7 +37,7 @@ function schedule(input: WriteRule): SeriesPlan | null {
     return null
   }
   if (!input.startDate) throw new BadRequestException('Choose a start date')
-  if (input.kind === 'habit' && input.steps?.length)
+  if (input.kind !== 'routine' && input.steps?.length)
     throw new BadRequestException('Use a routine for a checklist')
   return planSeries(input.startDate, input.repeat ?? { frequency: 'daily' }, { time: input.time })
 }
@@ -62,7 +62,8 @@ export class RoutinesService {
     occurrences: RuleOccurrence[]
     truncated: boolean
   }> {
-    const kinds: RuleKind[] = query.section === 'rules' ? ['commitment', 'habit'] : ['routine']
+    const kinds: RuleKind[] =
+      query.section === 'rules' ? ['commitment', 'habit'] : ['routine', 'activity']
     requireRange(query.from, query.to)
     const [rules, schedule] = await Promise.all([
       this.repository.list(userId, kinds),
@@ -80,10 +81,11 @@ export class RoutinesService {
     kinds: RuleKind[],
     from: string,
     to: string,
+    ruleId?: string,
   ): Promise<{ items: RuleOccurrence[]; truncated: boolean }> {
     requireRange(from, to)
     if (!kinds.length) return { items: [], truncated: false }
-    const records = await this.repository.scheduled(userId, kinds, from, to)
+    const records = await this.repository.scheduled(userId, kinds, from, to, ruleId)
     const bySeries = new Map(
       records
         .slice(0, 300)
@@ -113,6 +115,7 @@ export class RoutinesService {
           .map((step) => ({
             id: step.id,
             label: step.label,
+            note: step.note,
             completed: step.completedDates.has(date),
           }))
         const complete = visible.length > 0 && visible.every((step) => step.completed)
@@ -171,15 +174,20 @@ export class RoutinesService {
     const selected = new Set<string>()
     for (const [position, entry] of input.entries()) {
       const label = requiredText(entry.label)
+      const note = entry.note?.trim() || null
       if (!entry.id) {
-        await this.repository.addStep(rule.id, label, position, date)
+        await this.repository.addStep(rule.id, label, note, position, date)
         continue
       }
       const step = existing.find((item) => item.id === entry.id)
       if (!step || selected.has(step.id))
         throw new BadRequestException('Invalid or duplicate routine step')
       selected.add(step.id)
-      await this.repository.changeStep(rule.id, step.id, { label, position })
+      await this.repository.changeStep(rule.id, step.id, {
+        label,
+        note: entry.note === undefined ? step.note : note,
+        position,
+      })
     }
     for (const step of existing) {
       if (!selected.has(step.id)) {

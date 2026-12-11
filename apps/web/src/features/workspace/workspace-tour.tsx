@@ -1,5 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, CalendarDays, Heart, ListChecks, Repeat2, Sun } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  Dumbbell,
+  Heart,
+  ListChecks,
+  NotebookPen,
+  Repeat2,
+  ShoppingBasket,
+  Sun,
+  Wallet,
+} from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { Loading, RequestFailure } from '../../app/feedback'
@@ -50,6 +62,14 @@ const moduleStops: Partial<Record<ModuleId, ModuleStop>> = {
     icon: CalendarDays,
     tone: 'sky',
   },
+  groceries: {
+    heading: 'Take a list to the shop',
+    guide: 'Add what you need, mark items as purchased, and reuse lists when you shop again.',
+    example: 'Weekend groceries',
+    detail: 'Shopping lists and weekly meal planning',
+    icon: ShoppingBasket,
+    tone: 'peach',
+  },
   'self-care': {
     heading: 'Make time for yourself',
     guide:
@@ -58,6 +78,32 @@ const moduleStops: Partial<Record<ModuleId, ModuleStop>> = {
     detail: 'Stretch · Open the blinds · Make tea',
     icon: Heart,
     tone: 'rose',
+  },
+  fitness: {
+    heading: 'Make a little time to move',
+    guide:
+      'Plan a workout or log an activity you already did. Your log keeps a record of what you actually did.',
+    example: 'An evening walk',
+    detail: 'Workout plans, activity logs and weekly goals',
+    icon: Dumbbell,
+    tone: 'sky',
+  },
+  notebook: {
+    heading: 'Keep a place for your thoughts',
+    guide:
+      'Group pages in notebooks and format them with headings and lists. Your edits save as you go.',
+    example: 'Ideas for the weekend',
+    detail: 'Notebooks and searchable pages',
+    icon: NotebookPen,
+    tone: 'lilac',
+  },
+  money: {
+    heading: 'See where your money goes',
+    guide: 'Record what comes in, track what goes out, and set a budget for the month.',
+    example: 'Monthly budget',
+    detail: 'Income, spending and bills',
+    icon: Wallet,
+    tone: 'honey',
   },
   rules: {
     heading: 'Keep a promise to yourself',

@@ -18,7 +18,11 @@ export type ModuleId = keyof typeof MODULES
 const AVAILABLE_MODULES: ReadonlySet<ModuleId> = new Set([
   'tasks',
   'calendar',
+  'groceries',
   'self-care',
+  'fitness',
+  'notebook',
+  'money',
   'rules',
 ])
 

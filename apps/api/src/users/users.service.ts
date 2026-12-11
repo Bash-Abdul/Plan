@@ -1,3 +1,4 @@
+import type { ModuleIdentifier } from './workspace.types.js'
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { UsersRepository } from './users.repository.js'
 import type { ReplaceModules, UpdatePreferences } from './workspace.dto.js'
@@ -62,6 +63,13 @@ export class UsersService {
       await this.repository.addMissingModules(userId)
       return preferences
     })
+  }
+
+  moduleVisibility(
+    userId: string,
+    id: ModuleIdentifier,
+  ): Promise<{ enabled: boolean; visibilityChangedAt: Date | null }> {
+    return this.repository.moduleVisibility(userId, id)
   }
 
   async getModules(userId: string): Promise<WorkspaceConfiguration> {

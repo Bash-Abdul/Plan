@@ -95,9 +95,29 @@ export class TasksService {
         })
       : rows
     const start = range ? filter.offset : 0
+    const page = sorted.slice(start, start + filter.limit)
+    const checks = await this.repository.occurrenceChecks(
+      page.flatMap((task) =>
+        task.occurrenceDate && task.subtasks.length
+          ? [{ taskId: task.id, date: task.occurrenceDate }]
+          : [],
+      ),
+    )
+    const timestamps = new Map(
+      checks.map(({ subtaskId, date, completedAt }) => [
+        subtaskId + ':' + date,
+        completedAt.toISOString(),
+      ]),
+    )
     return {
-      items: sorted.slice(start, start + filter.limit).map((row) => ({
+      items: page.map((row) => ({
         ...row,
+        subtasks: row.seriesId
+          ? row.subtasks.map((item) => ({
+              ...item,
+              completedAt: timestamps.get(item.id + ':' + row.occurrenceDate) ?? null,
+            }))
+          : row.subtasks,
         overdue:
           !row.completedAt &&
           row.occurrenceState !== 'skipped' &&
@@ -106,6 +126,24 @@ export class TasksService {
       })),
       nextOffset: sorted.length > start + filter.limit ? filter.offset + filter.limit : null,
       ...(repeating?.truncated ? { truncated: true } : {}),
+    }
+  }
+
+  async dailyProgress(
+    userId: string,
+    date: string,
+  ): Promise<{ completed: number; total: number } | null> {
+    const [single, repeating] = await Promise.all([
+      this.repository.dailyTotals(userId, date),
+      this.repeating(userId, date, shiftDate(date, 1)),
+    ])
+    if (repeating.truncated) return null
+    const occurrences = repeating.items.filter((item) => item.occurrenceState !== 'skipped')
+    return {
+      completed:
+        single.completed +
+        occurrences.filter((item) => item.occurrenceState === 'completed').length,
+      total: single.total + occurrences.length,
     }
   }
 
@@ -194,7 +232,44 @@ export class TasksService {
   async get(userId: string, id: string): Promise<Task> {
     const row = await this.repository.find(userId, id)
     if (!row) throw new NotFoundException('Task not found')
-    return row.seriesId ? { ...row, repeat: await this.series.repeat(row.seriesId) } : row
+    if (!row.seriesId) return row
+    return {
+      ...row,
+      repeat: await this.series.repeat(row.seriesId),
+      subtasks: row.subtasks.map((item) => ({ ...item, completedAt: null })),
+    }
+  }
+
+  async occurrenceChecklist(userId: string, id: string, date: string): Promise<Subtask[]> {
+    const task = await this.get(userId, id)
+    if (!task.seriesId) throw new NotFoundException('Occurrence not found')
+    await this.series.requireOccurrence(task.seriesId, date)
+    const completed = new Map(
+      (await this.repository.occurrenceChecks([{ taskId: id, date }])).map((item) => [
+        item.subtaskId,
+        item.completedAt.toISOString(),
+      ]),
+    )
+    return task.subtasks.map((item) => ({ ...item, completedAt: completed.get(item.id) ?? null }))
+  }
+
+  completeOccurrenceSubtask(
+    userId: string,
+    taskId: string,
+    date: string,
+    subtaskId: string,
+    completed: boolean,
+  ): Promise<void> {
+    return this.repository.atomically(async () => {
+      await this.requireLock(userId, taskId)
+      const task = await this.get(userId, taskId)
+      if (!task.seriesId || !task.subtasks.some((item) => item.id === subtaskId))
+        throw new NotFoundException('Occurrence checklist item not found')
+      const occurrence = await this.series.requireOccurrence(task.seriesId, date)
+      if (occurrence.state === 'skipped')
+        throw new ConflictException('Reopen this occurrence before editing its checklist')
+      await this.repository.checkInOccurrence(subtaskId, date, completed)
+    })
   }
 
   private async checkCategory(userId: string, id: string | null): Promise<void> {
@@ -203,14 +278,30 @@ export class TasksService {
     }
   }
 
+  private async resolveCategory(userId: string, input: WriteTask): Promise<string | null> {
+    if (input.categoryId && input.categoryName)
+      throw new BadRequestException('Choose an existing category or enter a new one')
+    if (!input.categoryName) {
+      const id = input.categoryId ?? null
+      await this.checkCategory(userId, id)
+      return id
+    }
+    const name = requiredText(input.categoryName).normalize('NFC')
+    await this.repository.lockCategoryCreation(userId)
+    const existing = await this.repository.findCategoryByName(userId, name.toLowerCase())
+    const id = existing?.id ?? (await this.createCategory(userId, name)).id
+    await this.checkCategory(userId, id)
+    return id
+  }
+
   private async requireLock(userId: string, id: string): Promise<void> {
     if (!(await this.repository.lock(userId, id))) throw new NotFoundException('Task not found')
   }
 
   create(userId: string, input: WriteTask): Promise<Task> {
-    const task = normalizedTask(input)
+    const fields = normalizedTask(input)
     return this.repository.atomically(async () => {
-      await this.checkCategory(userId, task.categoryId)
+      const task = { ...fields, categoryId: await this.resolveCategory(userId, input) }
       const seriesId =
         input.repeat && input.repeat.frequency !== 'once'
           ? await this.series.create(userId, taskPlan(task, input.repeat))
@@ -220,9 +311,9 @@ export class TasksService {
   }
 
   replace(userId: string, id: string, input: WriteTask): Promise<Task> {
-    const task = normalizedTask(input)
+    const fields = normalizedTask(input)
     return this.repository.atomically(async () => {
-      await this.checkCategory(userId, task.categoryId)
+      const task = { ...fields, categoryId: await this.resolveCategory(userId, input) }
       await this.requireLock(userId, id)
       const previous = await this.get(userId, id)
       if (previous.retired) throw new ConflictException('This series has ended')
@@ -245,6 +336,9 @@ export class TasksService {
         )
         if (keepPrior && priorDate && previous.completedAt) {
           await this.series.preserveCompletion(seriesId, priorDate, new Date(previous.completedAt))
+          for (const item of previous.subtasks) {
+            if (item.completedAt) await this.repository.checkInOccurrence(item.id, priorDate, true)
+          }
           await this.series.revise(seriesId, tomorrow, plan)
         }
         return this.repository.update(userId, id, { ...task, seriesId, completedAt: null })
@@ -261,6 +355,16 @@ export class TasksService {
       if ((task.completedAt !== null) === completed) return task
       return this.repository.update(userId, id, { completedAt: completed ? new Date() : null })
     })
+  }
+
+  async carriedOver(userId: string): Promise<Task[]> {
+    const { timezone } = await this.users.getPreferences(userId)
+    return this.repository.carriedOver(userId, localDate(timezone))
+  }
+
+  async moveCarriedOver(userId: string): Promise<void> {
+    const { timezone } = await this.users.getPreferences(userId)
+    await this.repository.moveCarriedOver(userId, localDate(timezone))
   }
 
   carryForward(userId: string, id: string, date: string): Promise<Task> {
@@ -300,8 +404,15 @@ export class TasksService {
     return this.repository.categories(userId)
   }
 
-  async addCategory(userId: string, input: string): Promise<TaskCategory> {
+  addCategory(userId: string, input: string): Promise<TaskCategory> {
     const name = requiredText(input).normalize('NFC')
+    return this.repository.atomically(async () => {
+      await this.repository.lockCategoryCreation(userId)
+      return this.createCategory(userId, name)
+    })
+  }
+
+  private async createCategory(userId: string, name: string): Promise<TaskCategory> {
     if ((await this.categories(userId)).length >= 500)
       throw new ConflictException('Category limit reached')
     return this.repository.addCategory(userId, name, name.toLowerCase())
@@ -333,7 +444,10 @@ export class TasksService {
   ): Promise<Subtask> {
     return this.repository.atomically(async () => {
       await this.requireLock(userId, taskId)
-      const item = (await this.get(userId, taskId)).subtasks.find((row) => row.id === id)
+      const task = await this.get(userId, taskId)
+      if (task.seriesId && 'completed' in change)
+        throw new ConflictException('Choose a specific task occurrence')
+      const item = task.subtasks.find((row) => row.id === id)
       if (!item) throw new NotFoundException('Checklist item not found')
       return this.repository.updateSubtask(taskId, id, {
         title: change.title === undefined ? undefined : requiredText(change.title),

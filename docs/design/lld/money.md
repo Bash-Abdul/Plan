@@ -1,0 +1,14 @@
+# Money
+
+Money owns dated income and expense records, recurring bill and income definitions, confirmed payment snapshots and monthly budgets. All reads and writes use the authenticated account. A workspace currency preference supplies the default in the editor. Every record and budget stores its own currency. Amounts are positive PostgreSQL big integers in minor units. A zero budget is allowed. API responses serialize amounts as integer strings.
+
+- `GET /money?from=YYYY-MM-DD&to=YYYY-MM-DD&month=YYYY-MM` includes the start date and excludes the end date. The range is limited to 93 days. Passing a month includes its budgets. The web shows an account week or a calendar month. Only the month view subtracts spending from a monthly budget.
+- `GET /money/entries/:id` retrieves the editable definition. `POST /money/entries`, `PUT /money/entries/:id` and `DELETE /money/entries/:id` create, replace and remove entries.
+- `PUT /money/entries/:id/payment` records a bill payment or receipt of scheduled income for the specified occurrence date. `DELETE /money/entries/:id/payment/:date` reopens that occurrence. Bills may repeat daily, weekly or monthly. Income may repeat weekly or monthly. The existing payment table stores both kinds of confirmation and the parent entry determines the kind.
+- `PUT /money/budget` replaces a budget for an account, month and currency.
+
+Money locks the owner-scoped entry row before editing the definition, recording or reopening payment, or retiring the bill. A payment is unique by entry and scheduled date and stores the name, category, amount and currency at the time of marking paid. Editing a schedule changes its unconfirmed projections. The existing recurrence engine expands dates. Deletion retires repeating schedules and bills with payments. Confirmed snapshots remain available. Reopening a payment removes its snapshot explicitly.
+
+Income, expenses and paid bills contribute on their record or occurrence date. Unpaid bills remain outside spending totals. Scheduled income remains outside income totals until confirmed. Aggregate queries use the entire range and group by currency. Category summaries show up to twelve categories per currency and combine additional categories into one remainder. The date-ordered display returns up to 100 entries and reports truncation. The indexed account, kind and date lookup and bill payment primary key support the period queries. No financial amounts enter Today, notifications or request logs.
+
+Income may store a free-text source independently of spending categories. Confirming a recurring income item snapshots its source along with the amount and currency. The simplified income editor uses the account currency for new entries and preserves an existing entry’s currency and recurring schedule when updating other fields. Expense and bill category choices drive the category spending breakdown.

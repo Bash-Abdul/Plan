@@ -1,11 +1,19 @@
+import 'reflect-metadata'
 import { jest } from '@jest/globals'
+import { NestFactory } from '@nestjs/core'
+import { WorkerModule } from '../dist/worker/worker.module.js'
 import assert from 'node:assert/strict'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { createApp } from '../dist/app.js'
+import { setTimeout as pause } from 'node:timers/promises'
+import { EmailTransport } from '../dist/email/email-transport.js'
+import { RemindersService } from '../dist/reminders/reminders.service.js'
+import { JobQueue } from '../dist/jobs/job-queue.js'
 import { Database } from '../dist/database/database.service.js'
 import { UsersService } from '../dist/users/users.service.js'
 
+const webhookSecret = randomBytes(32)
 const origin = 'http://localhost:5173'
 const authPath = '/api/v1/auth'
 const me = '/api/v1/users/me'
@@ -40,6 +48,9 @@ beforeAll(async () => {
     WEB_ORIGINS: origin,
     LOG_LEVEL: 'silent',
     API_BODY_LIMIT_BYTES: '1024',
+    EMAIL_PROVIDER: 'capture',
+    WEB_APP_ORIGIN: origin,
+    RESEND_WEBHOOK_SECRET: 'whsec_' + webhookSecret.toString('base64'),
   })
   app = await createApp()
   await app.init()
@@ -1032,6 +1043,304 @@ test('recurring timed events keep local start times through a daylight-saving ga
     .expect(204)
 })
 
+test('dated task checklist completion is isolated per occurrence and account', async () => {
+  const headers = { Cookie: a.cookie, Origin: origin }
+  const base = '/api/v1/tasks'
+  const { body: task } = await http
+    .post(base)
+    .set(headers)
+    .send({
+      title: 'Prepare coffee',
+      scheduledDate: '2024-07-01',
+      repeat: { frequency: 'daily' },
+    })
+    .expect(201)
+  const taskPath = base + '/' + task.id
+  const { body: subtask } = await http
+    .post(taskPath + '/subtasks')
+    .set(headers)
+    .send({ title: 'Grind beans' })
+    .expect(201)
+  const first = taskPath + '/occurrences/2024-07-01/subtasks'
+  const next = taskPath + '/occurrences/2024-07-02/subtasks'
+  await http
+    .put(first + '/' + subtask.id + '/completion')
+    .set(headers)
+    .send({ completed: true })
+    .expect(204)
+  expect((await http.get(first).set(headers).expect(200)).body[0].completedAt).toBeTruthy()
+  expect((await http.get(next).set(headers).expect(200)).body[0].completedAt).toBeNull()
+  await http
+    .put(taskPath + '/subtasks/' + subtask.id + '/completion')
+    .set(headers)
+    .send({ completed: true })
+    .expect(409)
+  const list = (
+    await http
+      .get(base + '?from=2024-07-01&to=2024-07-03')
+      .set(headers)
+      .expect(200)
+  ).body.items.filter((item) => item.id === task.id)
+  expect(list[0].subtasks[0].completedAt).toBeTruthy()
+  expect(list[1].subtasks[0].completedAt).toBeNull()
+  await http.get(first).set('Cookie', b.cookie).expect(404)
+})
+
+test('Today counts tasks beyond the visible list limit', async () => {
+  const date = '2024-06-08'
+  const config = (
+    await http
+      .get(me + '/modules')
+      .set('Cookie', b.cookie)
+      .expect(200)
+  ).body
+  await http
+    .put(me + '/modules')
+    .set({ Cookie: b.cookie, Origin: origin })
+    .send({
+      modules: config.modules.map((module) => ({
+        ...module,
+        enabled: module.moduleId === 'tasks',
+      })),
+    })
+    .expect(200)
+  await app.get(Database).client.task.createMany({
+    data: Array.from({ length: 101 }, (_, index) => ({
+      userId: b.id,
+      title: 'Progress fixture ' + index,
+      scheduledDate: date,
+      completedAt: index === 100 ? new Date() : null,
+    })),
+  })
+  const { body } = await http
+    .get('/api/v1/today?date=' + date)
+    .set('Cookie', b.cookie)
+    .expect(200)
+  expect(body).toMatchObject({
+    progressComplete: true,
+    truncated: true,
+    progress: { tasks: { completed: 1, total: 101 } },
+  })
+  expect(body.tasks).toHaveLength(100)
+})
+
+test('reminders persist, recheck stale activities and deduplicate owned inbox delivery', async () => {
+  const owner = { Cookie: a.cookie, Origin: origin }
+  const other = { Cookie: b.cookie, Origin: origin }
+  const client = app.get(Database).client
+  const domain = app.get(RemindersService)
+  const initial = (
+    await http
+      .get(me + '/modules')
+      .set(owner)
+      .expect(200)
+  ).body
+  const setTasks = (enabled) =>
+    http
+      .put(me + '/modules')
+      .set(owner)
+      .send({
+        modules: initial.modules.map((item) =>
+          item.moduleId === 'tasks' ? { ...item, enabled } : item,
+        ),
+      })
+      .expect(200)
+  await setTasks(true)
+  await http
+    .put('/api/v1/notifications/preferences')
+    .set(owner)
+    .send({ inApp: true, email: true })
+    .expect(200)
+  const { body: task } = await http
+    .post('/api/v1/tasks')
+    .set(owner)
+    .send({ title: 'Pack for the trip' })
+    .expect(201)
+  const { body: config } = await http
+    .get(me + '/preferences')
+    .set(owner)
+    .expect(200)
+  const localTime = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: config.timezone,
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+    .format(new Date(Date.now() + 20 * 60_000))
+    .replace(' ', 'T')
+  const payload = { source: 'task', sourceId: task.id, localTime, inApp: true, email: true }
+  const base = '/api/v1/reminders'
+  await http.post(base).set(other).send(payload).expect(404)
+  const { body: reminder } = await http.post(base).set(owner).send(payload).expect(201)
+  await http
+    .delete(base + '/' + reminder.id)
+    .set(other)
+    .expect(404)
+  const dispatch = await client.reminderDelivery.findFirstOrThrow({
+    where: { reminderId: reminder.id },
+  })
+  expect(await app.get(JobQueue).jobState('reminder-delivery', dispatch.id)).toBe('created')
+  await Promise.all([
+    domain.deliver(dispatch.id, dispatch.dueAt),
+    domain.deliver(dispatch.id, dispatch.dueAt),
+  ])
+  const page = (await http.get('/api/v1/notifications?limit=1').set(owner).expect(200)).body
+  expect(page.unread).toBe(1)
+  const notice = page.items[0]
+  expect(notice.title).toBe('Pack for the trip')
+  expect(notice.href).toContain(task.id)
+  expect((await http.get('/api/v1/notifications').set(other).expect(200)).body.items).toEqual([])
+  await http
+    .put('/api/v1/notifications/' + notice.id + '/read')
+    .set(other)
+    .expect(404)
+  await http
+    .put('/api/v1/notifications/' + notice.id + '/read')
+    .set(owner)
+    .expect(204)
+
+  const mail = await client.emailDelivery.findUniqueOrThrow({ where: { deliveryId: dispatch.id } })
+  await domain.deliverEmail(mail.id, false, dispatch.dueAt)
+  expect((await client.emailDelivery.findUnique({ where: { id: mail.id } })).state).toBe(
+    'cancelled',
+  )
+
+  const { body: obsolete } = await http.post(base).set(owner).send(payload).expect(201)
+  const cancelled = await client.reminderDelivery.findFirstOrThrow({
+    where: { reminderId: obsolete.id },
+  })
+  await http
+    .put('/api/v1/tasks/' + task.id + '/completion')
+    .set(owner)
+    .send({ completed: true })
+    .expect(200)
+  await domain.deliver(cancelled.id, cancelled.dueAt)
+  expect((await client.reminderDelivery.findUnique({ where: { id: cancelled.id } })).state).toBe(
+    'cancelled',
+  )
+  await setTasks(false)
+  expect(
+    (await http.get('/api/v1/notifications').set(owner).expect(200)).body.items[0].href,
+  ).toBeUndefined()
+  await http
+    .put(me + '/modules')
+    .set(owner)
+    .send(initial)
+    .expect(200)
+  await http
+    .delete(base + '/' + obsolete.id)
+    .set(owner)
+    .expect(204)
+})
+
+test('a rescheduled activity invalidates the old reminder and reconciliation queues the new time', async () => {
+  const headers = { Cookie: a.cookie, Origin: origin }
+  const taskDate = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  const movedDate = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  const db = app.get(Database).client
+  const { body: configuration } = await http
+    .get(me + '/modules')
+    .set(headers)
+    .expect(200)
+  await http
+    .put(me + '/modules')
+    .set(headers)
+    .send({
+      modules: configuration.modules.map((entry) =>
+        entry.moduleId === 'tasks' ? { ...entry, enabled: true } : entry,
+      ),
+    })
+    .expect(200)
+  const { body: task } = await http
+    .post('/api/v1/tasks')
+    .set(headers)
+    .send({
+      title: 'Reconcile an updated schedule',
+      scheduledDate: taskDate,
+      scheduledTime: '12:00',
+    })
+    .expect(201)
+  const { body: reminder } = await http
+    .post('/api/v1/reminders')
+    .set(headers)
+    .send({
+      sourceId: task.id,
+      source: 'task',
+      offsetMinutes: 20,
+      inApp: true,
+      email: false,
+    })
+    .expect(201)
+  const old = await db.reminderDelivery.findFirstOrThrow({ where: { reminderId: reminder.id } })
+  await http
+    .patch('/api/v1/tasks/' + task.id + '/schedule')
+    .set(headers)
+    .send({ date: movedDate })
+    .expect(200)
+  await app.get(RemindersService).deliver(old.id, old.dueAt)
+  expect((await db.reminderDelivery.findUnique({ where: { id: old.id } })).state).toBe('cancelled')
+  await db.reminder.update({ where: { id: reminder.id }, data: { scanAt: new Date(0) } })
+  await app.get(RemindersService).sweep()
+  const next = await db.reminderDelivery.findFirstOrThrow({
+    where: { reminderId: reminder.id, state: 'pending' },
+  })
+  expect(next.dueAt.getTime() - old.dueAt.getTime()).toBe(86_400_000)
+  expect(await app.get(JobQueue).jobState('reminder-delivery', next.id)).toBe('created')
+  await http
+    .delete('/api/v1/reminders/' + reminder.id)
+    .set(headers)
+    .expect(204)
+  await app.get(RemindersService).deliver(next.id, next.dueAt)
+  expect((await db.reminderDelivery.findUnique({ where: { id: next.id } })).state).toBe('cancelled')
+  await http
+    .put(me + '/modules')
+    .set(headers)
+    .send(configuration)
+    .expect(200)
+})
+
+test('signed delivery webhooks accept duplicates and reject out-of-order updates', async () => {
+  const client = app.get(Database).client
+  const endpoint = '/api/v1/webhooks/resend'
+  const previous = await client.emailDelivery.findFirstOrThrow({
+    where: { delivery: { reminder: { userId: a.id } } },
+  })
+  const providerId = randomUUID()
+  await client.emailDelivery.update({
+    where: { id: previous.id },
+    data: { providerId, state: 'accepted' },
+  })
+  const send = (eventType, eventAt, id, valid = true) => {
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    const payload = JSON.stringify({
+      type: eventType,
+      created_at: eventAt,
+      data: { email_id: providerId },
+    })
+    const signature = createHmac('sha256', valid ? webhookSecret : randomBytes(32))
+      .update([id, timestamp, payload].join('.'))
+      .digest('base64')
+    return http
+      .post(endpoint)
+      .set({
+        'Content-Type': 'application/json',
+        'svix-id': id,
+        'svix-timestamp': timestamp,
+        'svix-signature': 'v1,' + signature,
+      })
+      .send(payload)
+  }
+  const id = 'msg_' + randomUUID()
+  await send('email.delivered', '2026-10-01T12:00:00Z', id, false).expect(400)
+  await send('email.delivered', '2026-10-01T12:00:00Z', id).expect(204)
+  await send('email.delivered', '2026-10-01T12:00:00Z', id).expect(204)
+  await send('email.delivery_delayed', '2026-10-01T11:00:00Z', 'msg_' + randomUUID()).expect(204)
+  expect(await client.emailWebhookEvent.count({ where: { providerId } })).toBe(2)
+  expect((await client.emailDelivery.findUnique({ where: { id: previous.id } })).state).toBe(
+    'delivered',
+  )
+  await client.emailWebhookEvent.deleteMany({ where: { providerId } })
+})
+
 test('allows a native bearer-only logout and invalidates that session', async () => {
   await http
     .post(authPath + '/sign-out')
@@ -1064,3 +1373,127 @@ test('a client expecting another account cannot read or write workspace settings
     .set({ ...headers, 'X-Dayfold-Account': a.id })
     .expect(200, before)
 })
+
+test('Better Auth handles verification and recovery without exposing account existence', async () => {
+  const captured = app.get(EmailTransport)
+  const link = async (email, subject) => {
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const message = captured
+        .testMessages()
+        .findLast((entry) => entry.to === email && entry.subject === subject)
+      if (message) return new URL(message.text.split('\n').at(-1))
+      await pause(25)
+    }
+    throw new Error('Expected captured test email')
+  }
+  const prove = await link(a.email, 'Verify your Dayfold email')
+  const verified = await http.get(prove.pathname + prove.search).expect(302)
+  expect(verified.headers.location).toBe(origin + '/verify-email?verified=1')
+  expect((await http.get(me).set('Cookie', a.cookie).expect(200)).body.user.emailVerified).toBe(
+    true,
+  )
+  const requestReset = (email) =>
+    http
+      .post(authPath + '/request-password-reset')
+      .set('Origin', origin)
+      .send({ email })
+  const unknown = (await requestReset('unknown-' + randomUUID() + '@example.invalid').expect(200))
+    .body
+  const known = (await requestReset(a.email).expect(200)).body
+  expect(known).toEqual(unknown)
+  const resetUrl = await link(a.email, 'Reset your Dayfold password')
+  const redirected = await http.get(resetUrl.pathname + resetUrl.search).expect(302)
+  const token = new URL(redirected.headers.location).searchParams.get('token')
+  const password = randomBytes(20).toString('hex')
+  const reset = (value) =>
+    http
+      .post(authPath + '/reset-password')
+      .set('Origin', origin)
+      .send({ token: value, newPassword: password })
+  await reset(randomUUID()).expect(400)
+  await reset(token).expect(200)
+  await http.get(me).set('Cookie', a.cookie).expect(401)
+  await reset(token).expect(400)
+  await requestReset(a.email).expect(200)
+  let expiredUrl
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const last = await link(a.email, 'Reset your Dayfold password')
+    if (last.pathname !== resetUrl.pathname) {
+      expiredUrl = last
+      break
+    }
+    await pause(25)
+  }
+  expect(expiredUrl).toBeDefined()
+  const expiryToken = expiredUrl.pathname.split('/').at(-1)
+  await app.get(Database).client.verification.updateMany({
+    where: { identifier: 'reset-password:' + expiryToken },
+    data: { expiresAt: new Date(0) },
+  })
+  const expired = await http.get(expiredUrl.pathname + expiredUrl.search).expect(302)
+  expect(new URL(expired.headers.location).searchParams.get('error')).toBe('INVALID_TOKEN')
+  const throttled = await requestReset(a.email).expect(429)
+  expect(Number(throttled.headers['retry-after'])).toBeGreaterThan(0)
+  expect(throttled.body.statusCode).toBe(429)
+})
+
+test('queue writes roll back together and delayed jobs retry on a separate worker', async () => {
+  const apiQueue = app.get(JobQueue)
+  const rolledBack = randomUUID()
+  await expect(
+    app.get(Database).transaction(async () => {
+      await apiQueue.send('email-delivery', { id: randomUUID() }, { id: rolledBack })
+      throw new Error('rollback marker')
+    }),
+  ).rejects.toThrow('rollback marker')
+  expect(await apiQueue.jobState('email-delivery', rolledBack)).toBeNull()
+
+  const payload = randomUUID()
+  const jobId = randomUUID()
+  const due = new Date(Date.now() + 1100)
+  await apiQueue.send(
+    'email-delivery',
+    { id: payload },
+    { id: jobId, startAfter: due, retryDelay: 0 },
+  )
+  const stoppedWorker = await NestFactory.createApplicationContext(WorkerModule, { logger: false })
+  await stoppedWorker.close()
+  const worker = await NestFactory.createApplicationContext(WorkerModule, { logger: false })
+  try {
+    const workerQueue = worker.get(JobQueue)
+    const permanentId = randomUUID()
+    const permanentPayload = randomUUID()
+    await apiQueue.send(
+      'email-delivery',
+      { id: permanentPayload },
+      {
+        id: permanentId,
+        retryLimit: 0,
+      },
+    )
+    let attempts = 0
+    const seen = []
+    await workerQueue.work('email-delivery', async ({ id }, lastAttempt) => {
+      if (id === permanentPayload) {
+        seen.push(lastAttempt ? 'last' : 'retry')
+        throw new Error('provider permanently rejected job')
+      }
+      if (id !== payload) return
+      attempts += 1
+      if (attempts === 1) throw new Error('injected provider error')
+    })
+    expect(attempts).toBe(0)
+    for (
+      let remaining = 40;
+      remaining && (await apiQueue.jobState('email-delivery', jobId)) !== 'completed';
+      remaining -= 1
+    )
+      await pause(150)
+    expect(await apiQueue.jobState('email-delivery', jobId)).toBe('completed')
+    expect(await apiQueue.jobState('email-delivery', permanentId)).toBe('failed')
+    expect(seen).toEqual(['last'])
+    expect(attempts).toBe(2)
+  } finally {
+    await worker.close()
+  }
+}, 15_000)

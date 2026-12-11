@@ -99,6 +99,67 @@ export class TasksRepository {
     return rows.map(taskView)
   }
 
+  async dailyTotals(userId: string, date: string): Promise<{ total: number; completed: number }> {
+    const db = this.db.persistence.task
+    const where = {
+      userId,
+      retired: false,
+      seriesId: null,
+      OR: [{ scheduledDate: date }, { deadline: date }],
+    }
+    const [total, completed] = await Promise.all([
+      db.count({ where }),
+      db.count({ where: { ...where, completedAt: { not: null } } }),
+    ])
+    return { total, completed }
+  }
+
+  occurrenceChecks(
+    occurrences: { taskId: string; date: string }[],
+  ): Promise<{ subtaskId: string; date: string; completedAt: Date }[]> {
+    if (!occurrences.length) return Promise.resolve([])
+    return this.db.persistence.taskSubtaskOccurrence.findMany({
+      where: { OR: occurrences.map(({ taskId, date }) => ({ date, subtask: { taskId } })) },
+      select: { subtaskId: true, date: true, completedAt: true },
+    })
+  }
+
+  async checkInOccurrence(subtaskId: string, date: string, completed: boolean): Promise<void> {
+    const db = this.db.persistence.taskSubtaskOccurrence
+    if (completed) {
+      await db.createMany({ data: { subtaskId, date }, skipDuplicates: true })
+    } else {
+      await db.deleteMany({ where: { subtaskId, date } })
+    }
+  }
+
+  private carriedOverWhere(userId: string, today: string): Prisma.TaskWhereInput {
+    return {
+      userId,
+      retired: false,
+      seriesId: null,
+      completedAt: null,
+      OR: [{ scheduledDate: { lt: today } }, { scheduledDate: null, deadline: { lt: today } }],
+    }
+  }
+
+  async carriedOver(userId: string, today: string): Promise<Task[]> {
+    const rows = await this.db.persistence.task.findMany({
+      where: this.carriedOverWhere(userId, today),
+      include: details,
+      orderBy: [{ scheduledDate: 'asc' }, { deadline: 'asc' }, { id: 'asc' }],
+      take: 100,
+    })
+    return rows.map(taskView)
+  }
+
+  async moveCarriedOver(userId: string, today: string): Promise<void> {
+    await this.db.persistence.task.updateMany({
+      where: this.carriedOverWhere(userId, today),
+      data: { scheduledDate: today },
+    })
+  }
+
   async unfinishedBefore(userId: string, day: string, limit: number): Promise<Task[]> {
     const rows = await this.db.persistence.task.findMany({
       where: {
@@ -209,6 +270,18 @@ export class TasksRepository {
       select: { id: true, name: true },
       orderBy: { nameKey: 'asc' },
       take: 501,
+    })
+  }
+
+  async lockCategoryCreation(userId: string): Promise<void> {
+    await this.db.persistence
+      .$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR NO KEY UPDATE`
+  }
+
+  findCategoryByName(userId: string, nameKey: string): Promise<TaskCategory | null> {
+    return this.db.persistence.taskCategory.findUnique({
+      where: { userId_nameKey: { userId, nameKey } },
+      select: { id: true, name: true },
     })
   }
 

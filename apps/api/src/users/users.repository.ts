@@ -95,14 +95,35 @@ export class UsersRepository {
     }))
   }
 
+  async moduleVisibility(
+    userId: string,
+    id: ModuleIdentifier,
+  ): Promise<{ enabled: boolean; visibilityChangedAt: Date | null }> {
+    return (
+      (await this.db.persistence.workspaceModule.findUnique({
+        where: { userId_moduleId: { userId, moduleId: databaseModuleId(id) } },
+        select: { enabled: true, visibilityChangedAt: true },
+      })) ?? { enabled: true, visibilityChangedAt: null }
+    )
+  }
+
   async replaceModules(userId: string, settings: WorkspaceModuleSetting[]): Promise<void> {
     const writes = settings.map((setting, position) => ({ ...setting, position }))
     writes.sort((a, b) => MODULE_IDS.indexOf(a.moduleId) - MODULE_IDS.indexOf(b.moduleId))
     for (const { moduleId: id, ...data } of writes) {
       const moduleId = databaseModuleId(id)
+      await this.db.persistence.workspaceModule.updateMany({
+        where: { userId, moduleId, enabled: { not: data.enabled } },
+        data: { visibilityChangedAt: new Date() },
+      })
       await this.db.persistence.workspaceModule.upsert({
         where: { userId_moduleId: { userId, moduleId } },
-        create: { userId, moduleId, ...data },
+        create: {
+          userId,
+          moduleId,
+          ...data,
+          visibilityChangedAt: data.enabled ? null : new Date(),
+        },
         update: data,
       })
     }

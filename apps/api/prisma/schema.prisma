@@ -24,6 +24,20 @@ model User {
   rules         Rule[]
   series        PlannerSeries[]
   taskCategories TaskCategory[]
+  notebooks Notebook[]
+  moneyEntries MoneyEntry[]
+  moneyBudgets MoneyBudget[]
+  workoutPlans WorkoutPlan[]
+  workoutLogs WorkoutLog[]
+  workoutGoals WorkoutGoal[]
+  fitnessMeasurements FitnessMeasurement[]
+  careCheckIns CareCheckIn[]
+  careProducts CareProduct[]
+  groceryLists GroceryList[]
+  meals MealPlan[]
+  reminders Reminder[]
+  notifications Notification[]
+  notificationSettings NotificationPreference?
 }
 
 model Session {
@@ -105,6 +119,7 @@ model WorkspaceModule {
   enabled      Boolean  @default(true)
   position     Int
   displayLabel String?
+  visibilityChangedAt DateTime? @db.Timestamptz(3)
 
   @@id([userId, moduleId])
 }
@@ -160,6 +175,8 @@ model TaskSubtask {
   completedAt DateTime?
   createdAt   DateTime @default(now())
 
+  occurrenceCompletions TaskSubtaskOccurrence[]
+
   @@index([taskId, createdAt])
 }
 
@@ -207,6 +224,7 @@ model PlannerSeries {
   task      Task?
   event     CalendarEvent?
   rule      Rule?
+  bill      MoneyEntry?
 
   @@index([userId])
 }
@@ -243,6 +261,7 @@ enum RuleKind {
   commitment
   habit
   routine
+  activity
 }
 
 model Rule {
@@ -266,6 +285,7 @@ model RoutineStep {
   ruleId      String @db.Uuid
   rule        Rule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
   label       String @db.VarChar(120)
+  note        String? @db.VarChar(500)
   position    Int
   createdOn   String @db.VarChar(10)
   retiredOn   String? @db.VarChar(10)
@@ -281,4 +301,287 @@ model RoutineStepCompletion {
   completedAt DateTime
 
   @@id([stepId, date])
+}
+
+enum ReminderSource {
+  task
+  event
+  rule
+  workout
+}
+
+enum ReminderRunState {
+  pending
+  handled
+  cancelled
+}
+
+enum EmailDeliveryState {
+  pending
+  accepted
+  delayed
+  delivered
+  bounced
+  failed
+  cancelled
+}
+
+model TaskSubtaskOccurrence {
+  subtaskId String @db.Uuid
+  subtask TaskSubtask @relation(fields: [subtaskId], references: [id], onDelete: Cascade)
+  date String @db.VarChar(10)
+  completedAt DateTime @default(now())
+
+  @@id([subtaskId, date])
+}
+
+model NotificationPreference {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inApp Boolean @default(true)
+  email Boolean @default(false)
+}
+
+model Reminder {
+  id String @id @default(uuid()) @db.Uuid
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source ReminderSource
+  sourceId String @db.Uuid
+  offsetMinutes Int?
+  explicitAt DateTime? @db.Timestamptz(3)
+  occurrenceDate String? @db.VarChar(10)
+  inApp Boolean
+  email Boolean
+  retired Boolean @default(false)
+  scanAt DateTime @default(now()) @db.Timestamptz(3)
+  deliveries ReminderDelivery[]
+
+  @@index([userId, source, sourceId])
+  @@index([retired, scanAt, id])
+}
+
+model ReminderDelivery {
+  id String @id @default(uuid()) @db.Uuid
+  reminderId String @db.Uuid
+  reminder Reminder @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+  occurrenceDate String @db.VarChar(10)
+  dueAt DateTime @db.Timestamptz(3)
+  state ReminderRunState @default(pending)
+  notification Notification?
+  email EmailDelivery?
+
+  @@unique([reminderId, dueAt, occurrenceDate])
+  @@index([reminderId, state])
+}
+
+model Notification {
+  id String @id @default(uuid()) @db.Uuid
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveryId String @unique @db.Uuid
+  delivery ReminderDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  title String @db.VarChar(120)
+  source ReminderSource
+  sourceId String @db.Uuid
+  occurrenceDate String @db.VarChar(10)
+  moduleId ModuleId
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  readAt DateTime? @db.Timestamptz(3)
+
+  @@index([userId, createdAt, id])
+  @@index([userId, readAt])
+}
+
+model EmailDelivery {
+  id String @id @default(uuid()) @db.Uuid
+  deliveryId String @unique @db.Uuid
+  delivery ReminderDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  state EmailDeliveryState @default(pending)
+  providerId String? @unique
+  eventAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model EmailWebhookEvent {
+  id String @id
+  providerId String
+  state EmailDeliveryState
+  eventAt DateTime @db.Timestamptz(3)
+  acceptedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([providerId, eventAt])
+}
+
+model GroceryList {
+  id String @id @default(uuid()) @db.Uuid
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title String @db.VarChar(120)
+  createdAt DateTime @default(now())
+  items GroceryItem[]
+  @@index([userId, createdAt, id])
+}
+
+model GroceryItem {
+  id String @id @default(uuid()) @db.Uuid
+  listId String @db.Uuid
+  list GroceryList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  title String @db.VarChar(120)
+  category String? @db.VarChar(60)
+  quantity String? @db.VarChar(24)
+  unit String? @db.VarChar(30)
+  purchased Boolean @default(false)
+  position Int
+  @@index([listId, position, id])
+}
+
+model MealPlan {
+  id String @id @default(uuid()) @db.Uuid
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title String @db.VarChar(120)
+  slot String @db.VarChar(50)
+  date String? @db.VarChar(10)
+  @@unique([userId, date, slot, title])
+  @@index([userId, date, id])
+}
+
+model CareProduct {
+  id        String @id @default(uuid()) @db.Uuid
+  userId    String
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String @db.VarChar(120)
+  stock     Int @default(1)
+
+  @@index([userId, name, id])
+}
+
+model CareCheckIn {
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date String @db.VarChar(10)
+  mood Int?
+  energy Int?
+  water Int?
+  @@id([userId, date])
+}
+
+model WorkoutPlan {
+  id String @id @default(uuid()) @db.Uuid
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title String @db.VarChar(120)
+  category String? @db.VarChar(60)
+  date String @db.VarChar(10)
+  time String? @db.VarChar(5)
+  duration Int
+  note String? @db.VarChar(500)
+  log WorkoutLog?
+  @@index([userId, date, id])
+}
+
+model WorkoutLog {
+  id String @id @default(uuid()) @db.Uuid
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId String? @unique @db.Uuid
+  plan WorkoutPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  title String @db.VarChar(120)
+  category String? @db.VarChar(60)
+  date String @db.VarChar(10)
+  time String? @db.VarChar(5)
+  duration Int
+  note String? @db.VarChar(500)
+  @@index([userId, date, id])
+}
+
+model WorkoutGoal {
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  effectiveOn String @db.VarChar(10)
+  count Int
+  @@id([userId, effectiveOn])
+}
+
+model FitnessMeasurement {
+  id String @id @default(uuid()) @db.Uuid
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name String @db.VarChar(60)
+  date String @db.VarChar(10)
+  amount String @db.VarChar(24)
+  unit String @db.VarChar(30)
+  @@index([userId, date, id])
+}
+
+model Notebook {
+  id String @id @default(uuid()) @db.Uuid
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title String @db.VarChar(120)
+  createdAt DateTime @default(now())
+  pages NotebookPage[]
+  @@index([userId, createdAt, id])
+}
+
+model NotebookPage {
+  id String @id @default(uuid()) @db.Uuid
+  notebookId String @db.Uuid
+  notebook Notebook @relation(fields: [notebookId], references: [id], onDelete: Cascade)
+  title String @db.VarChar(120)
+  document String
+  searchText String
+  revision Int @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([notebookId, createdAt, id])
+}
+
+enum MoneyKind {
+  income
+  expense
+  bill
+}
+
+model MoneyEntry {
+  id          String @id @default(uuid()) @db.Uuid
+  userId      String
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind        MoneyKind
+  title       String @db.VarChar(120)
+  category    String? @db.VarChar(60)
+  source      String? @db.VarChar(120)
+  date        String @db.VarChar(10)
+  currency    String @db.Char(3)
+  amountMinor BigInt
+  seriesId    String? @unique @db.Uuid
+  series      PlannerSeries? @relation(fields: [seriesId], references: [id], onDelete: Cascade)
+  retired     Boolean @default(false)
+  payments    BillPayment[]
+
+  @@index([userId, kind, date, id])
+}
+
+model BillPayment {
+  entryId     String @db.Uuid
+  entry       MoneyEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  date        String @db.VarChar(10)
+  title       String @db.VarChar(120)
+  category    String? @db.VarChar(60)
+  source      String? @db.VarChar(120)
+  currency    String @db.Char(3)
+  amountMinor BigInt
+
+  @@id([entryId, date])
+}
+
+model MoneyBudget {
+  userId      String
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month       String @db.Char(7)
+  currency    String @db.Char(3)
+  amountMinor BigInt
+
+  @@id([userId, month, currency])
 }

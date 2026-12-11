@@ -9,15 +9,20 @@ export function TaskRow({
   onToggle,
   onEdit,
   onSkip,
+  compact = false,
 }: {
   task: Task
   disabled?: boolean
   onToggle: () => void
   onEdit: () => void
   onSkip?: () => void
+  compact?: boolean
 }) {
   return (
-    <div className="row">
+    <div
+      className={compact ? 'row task-list-row summary-entry' : 'row task-list-row'}
+      data-done={Boolean(task.completedAt)}
+    >
       {(!task.seriesId || task.occurrenceDate) && (
         <fieldset disabled={disabled}>
           <Toggle
@@ -27,10 +32,7 @@ export function TaskRow({
           />
         </fieldset>
       )}
-      <span className="row-title">
-        {task.title}
-        {task.category && <small>{task.category.name}</small>}
-      </span>
+      <span className="row-title summary-entry-title">{task.title}</span>
       <span className="meta">
         {task.occurrenceState === 'skipped' && <span>Skipped </span>}
         {task.scheduledTime && <span>{task.scheduledTime} </span>}
@@ -40,8 +42,11 @@ export function TaskRow({
             {short(task.deadline)}
           </span>
         )}
-        {task.priority !== 'none' && (
-          <em className={'priority ' + task.priority}>{task.priority}</em>
+        {task.priority !== 'none' && !compact && (
+          <span className="task-priority-badge" data-priority={task.priority}>
+            <span className="task-priority-dot" aria-hidden="true" />
+            {task.priority[0].toUpperCase() + task.priority.slice(1)}
+          </span>
         )}
       </span>
       {onSkip && task.occurrenceState !== 'skipped' && (

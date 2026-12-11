@@ -31,13 +31,14 @@ test('persists workspace settings across sessions and isolates account switches'
   await register(page, 'First account', email)
   const cookies = await page.context().cookies()
   expect(cookies.find((cookie) => cookie.name.endsWith('.session_token'))?.httpOnly).toBe(true)
-  const unreleased = ['Groceries', 'Fitness', 'Notebook', 'Money']
-  for (const name of unreleased) {
-    await expect(page.getByRole('checkbox', { name, exact: true })).toHaveCount(0)
-  }
+  await page.getByLabel('Groceries', { exact: true }).uncheck()
+  await page.getByLabel('Fitness', { exact: true }).uncheck()
+  await page.getByLabel('Notebook', { exact: true }).uncheck()
+  await page.getByLabel('Money', { exact: true }).uncheck()
   await page.getByLabel('Tasks', { exact: true }).uncheck()
   await page.getByText('Customize names and order', { exact: true }).click()
   await page.getByLabel('Calendar display name', { exact: true }).fill('Agenda')
+  await page.getByRole('button', { name: 'Move Self-care up' }).click()
   await page.getByRole('button', { name: 'Move Self-care up' }).click()
   const setup = page.waitForResponse(
     (response) =>
@@ -47,11 +48,11 @@ test('persists workspace settings across sessions and isolates account switches'
   expect((await (await setup).json()).modules).toEqual([
     { moduleId: 'tasks', enabled: false, displayLabel: null },
     { moduleId: 'self-care', enabled: true, displayLabel: null },
-    { moduleId: 'groceries', enabled: true, displayLabel: null },
     { moduleId: 'calendar', enabled: true, displayLabel: 'Agenda' },
-    { moduleId: 'fitness', enabled: true, displayLabel: null },
-    { moduleId: 'notebook', enabled: true, displayLabel: null },
-    { moduleId: 'money', enabled: true, displayLabel: null },
+    { moduleId: 'groceries', enabled: false, displayLabel: null },
+    { moduleId: 'fitness', enabled: false, displayLabel: null },
+    { moduleId: 'notebook', enabled: false, displayLabel: null },
+    { moduleId: 'money', enabled: false, displayLabel: null },
     { moduleId: 'rules', enabled: true, displayLabel: null },
   ])
   const tour = page.getByRole('region', { name: 'Dayfold workspace tour' })
@@ -112,10 +113,10 @@ test('persists workspace settings across sessions and isolates account switches'
   await page.getByRole('button', { name: 'Switch to light mode' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 
-  const reminders = page.getByRole('button', { name: 'Open reminders' })
+  const reminders = page.getByRole('button', { name: 'Open notifications' })
   await reminders.click()
-  await expect(page.getByRole('dialog', { name: 'Reminders' })).toContainText(
-    'Planner reminders will appear here once they’re connected.',
+  await expect(page.getByRole('dialog', { name: 'Notifications' })).toContainText(
+    'You’re all caught up.',
   )
   await page.keyboard.press('Escape')
   await expect(reminders).toBeFocused()
@@ -216,8 +217,8 @@ test('persists workspace settings across sessions and isolates account switches'
   await expect(page.getByText(email, { exact: true })).toHaveCount(0)
 
   await page.goto('/money')
-  await expect(page.getByRole('heading', { name: 'Money is not available yet' })).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Money', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Money', exact: true })).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'Money', exact: true })).toBeVisible()
 
   await page.route(/\/assets\/Tasks-[^/]+\.js$/, (route) => route.abort())
   await page.getByRole('link', { name: 'Tasks', exact: true }).click()
@@ -239,10 +240,7 @@ test('persists workspace settings across sessions and isolates account switches'
 
   await page.goto('/settings/workspace')
   await expect(page.getByRole('heading', { name: 'Your modules' })).toBeVisible()
-  for (const name of unreleased) {
-    await expect(page.getByRole('checkbox', { name, exact: true })).toHaveCount(0)
-  }
-  await expect(page.getByRole('checkbox')).toHaveCount(4)
+  await expect(page.getByRole('checkbox')).toHaveCount(8)
   await page.getByRole('link', { name: 'Take the tour' }).click()
   await expect(page.getByRole('heading', { name: 'Start with Today' })).toBeFocused()
   await page.getByRole('button', { name: 'Next' }).click()
@@ -322,6 +320,11 @@ test('offers network recovery and a dedicated not-found state', async ({ page })
   await expect(page.getByRole('heading', { name: 'Sign in to Dayfold' })).toBeVisible()
   await page.goto('/not-a-route')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
+  await page.goto('/login')
+  await page.getByRole('link', { name: 'Forgot your password?' }).click()
+  await page.getByLabel('Email', { exact: true }).fill('unknown@example.invalid')
+  await page.getByRole('button', { name: 'Send reset link' }).click()
+  await expect(page.getByText('check your inbox for a reset link', { exact: false })).toBeVisible()
 })
 
 test('persists planner edits and keeps Calendar, routines and Today in sync', async ({
@@ -329,15 +332,22 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   browser,
   baseURL,
 }) => {
+  test.setTimeout(130_000)
   const email = `dayfold-${randomUUID()}@example.com`
   await page.goto('/register')
   await register(page, 'Planner workflow', email)
   await page.getByRole('button', { name: /^Continue with/ }).click()
   await page.getByRole('button', { name: 'Skip tour' }).click()
   await page.getByRole('navigation').getByRole('link', { name: 'Tasks', exact: true }).click()
-  await page.getByRole('button', { name: '+ Add task', exact: true }).click()
+  await page.getByRole('button', { name: 'Open task editor', exact: true }).click()
   const add = page.getByRole('dialog', { name: 'Add task' })
+  await expect(add.getByLabel('Notes', { exact: true })).toBeHidden()
+  await expect(add.getByRole('button', { name: 'Medium', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await add.getByLabel('Name', { exact: true }).fill('Choose a weekend walk')
+  await expect(add.getByLabel('Category', { exact: true })).toHaveCount(0)
   await add.getByRole('button', { name: 'Add task', exact: true }).click()
   const check = page.getByRole('button', { name: 'Choose a weekend walk', exact: true })
   await expect(check).toHaveAttribute('aria-pressed', 'false')
@@ -347,6 +357,12 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await expect(check).toHaveAttribute('aria-pressed', 'true')
   await page.getByRole('button', { name: 'Edit Choose a weekend walk', exact: true }).click()
   const edit = page.getByRole('dialog', { name: 'Edit task' })
+  await edit.getByText('Reminders', { exact: true }).click()
+  await edit.getByRole('button', { name: 'Add reminder' }).click()
+  await edit.getByLabel('Minutes before').fill('30')
+  await edit.getByRole('button', { name: 'Save reminder' }).click()
+  await expect(edit.getByText('30 min before')).toBeVisible()
+  await edit.getByText('Checklist', { exact: true }).first().click()
   await edit.getByLabel('New checklist item').fill('Check the weather')
   await edit.getByRole('button', { name: 'Add item' }).click()
   await expect(edit.getByRole('button', { name: 'Check the weather', exact: true })).toBeVisible()
@@ -355,7 +371,7 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await page.getByRole('navigation').getByRole('link', { name: 'Calendar', exact: true }).click()
   await page.getByRole('button', { name: 'Day', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Plan a weekend walk' })).toBeVisible()
-  await page.getByRole('button', { name: '+ Add event', exact: true }).click()
+  await page.getByRole('button', { name: 'Add event', exact: true }).click()
   const addEvent = page.getByRole('dialog', { name: 'Add event' })
   await addEvent.getByLabel('Name', { exact: true }).fill('Meet at the park')
   await addEvent.getByRole('button', { name: 'Add event', exact: true }).click()
@@ -383,15 +399,27 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await page.getByRole('button', { name: 'Add routine', exact: true }).click()
   const routine = page.getByRole('dialog', { name: 'Add routine' })
   await routine.getByLabel('Name', { exact: true }).fill('Morning reset')
+  await routine.getByLabel('Time', { exact: true }).fill('07:30')
+  await expect(routine.getByLabel('Category', { exact: true })).toHaveCount(0)
+  await expect(routine.getByLabel('Repeat until', { exact: true })).toHaveCount(0)
   await routine.getByLabel('Step 1', { exact: true }).fill('Open the blinds')
+  await routine
+    .getByLabel('Instructions for step 1', { exact: true })
+    .fill('Let the morning light in')
   await routine.getByRole('button', { name: 'Add step', exact: true }).click()
   await routine.getByLabel('Step 2', { exact: true }).fill('Stretch')
   await routine.getByRole('button', { name: 'Add routine', exact: true }).click()
+  const routineCard = page.locator('.routine-occurrence-card').filter({ hasText: 'Morning reset' })
+  await expect(routineCard.getByRole('heading', { name: 'Morning reset' })).toBeVisible()
+  await expect(routineCard.getByText('Morning', { exact: true })).toBeVisible()
+  await expect(routineCard.getByRole('button', { name: 'Skip Morning reset' })).toHaveCount(0)
+  await expect(routineCard.getByText('0/2 steps', { exact: true })).toBeVisible()
   const step = page.getByRole('button', { name: 'Complete Open the blinds', exact: true })
   await step.click()
   await expect(step).toHaveAttribute('aria-pressed', 'true')
   await page.reload()
   await expect(step).toHaveAttribute('aria-pressed', 'true')
+  await expect(routineCard.getByText('1/2 steps', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Edit Morning reset' }).click()
   const editRoutine = page.getByRole('dialog', { name: 'Edit routine' })
   await editRoutine.getByRole('button', { name: 'Move step 2 up' }).click()
@@ -399,15 +427,28 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await expect(step).toHaveAttribute('aria-pressed', 'true')
 
   await page.getByRole('navigation').getByRole('link', { name: 'Today', exact: true }).click()
+  const careSummary = page.locator('.today-summary').filter({
+    has: page.getByRole('heading', { name: 'Self-care', exact: true }),
+  })
+  await expect(careSummary.getByText('1/2 steps', { exact: true })).toBeVisible()
+  await expect(careSummary.getByText('Open the blinds', { exact: true })).toHaveCount(0)
+  const scheduleRoutine = page.locator('.schedule-routine').filter({ hasText: 'Morning reset' })
+  await scheduleRoutine.locator('summary').click()
   await expect(step).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: 'Complete Stretch', exact: true }).click()
+  await expect(scheduleRoutine.getByText('Let the morning light in', { exact: true })).toBeVisible()
+  await scheduleRoutine.getByRole('button', { name: 'Complete Stretch', exact: true }).click()
+  await expect(careSummary.getByText('2/2 steps', { exact: true })).toBeVisible()
   await expect(page.getByText('1 of 1 planned activities complete')).toBeVisible()
   await page.getByRole('button', { name: '+ Add task', exact: true }).click()
   await add.getByLabel('Name', { exact: true }).fill('From Today')
   await add.getByRole('button', { name: 'Add task', exact: true }).click()
   await expect(page.getByText('1 of 2 planned activities complete')).toBeVisible()
-  await page.getByRole('button', { name: 'From Today', exact: true }).click()
+  await page.getByRole('button', { name: 'Complete scheduled From Today', exact: true }).click()
   await expect(page.getByText('2 of 2 planned activities complete')).toBeVisible()
+  await expect(page.locator('.summary-entry-title').filter({ hasText: /^From Today$/ })).toHaveCSS(
+    'text-decoration-line',
+    'line-through',
+  )
   await page.reload()
   await expect(page.getByText('2 of 2 planned activities complete')).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
@@ -436,6 +477,259 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
       'true',
     )
     await expect(reopened.getByText('Morning reset')).toHaveCount(0)
+  } finally {
+    await fresh.close()
+  }
+  await page.getByRole('button', { name: '+ Add task', exact: true }).click()
+  await add.getByLabel('Name', { exact: true }).fill('Worker delivery check')
+  await add.getByLabel('Date', { exact: true }).fill('')
+  await add.getByRole('button', { name: 'Add task', exact: true }).click()
+  await page.getByRole('navigation').getByRole('link', { name: 'Tasks', exact: true }).click()
+  await page.getByRole('button', { name: 'All', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit Worker delivery check', exact: true }).click()
+  await edit.getByText('Reminders', { exact: true }).click()
+  await edit.getByRole('button', { name: 'Add reminder' }).click()
+  await edit.getByLabel('Reminder timing').selectOption('time')
+  const dueAt = new Date(Math.ceil((Date.now() + 12_000) / 60_000) * 60_000)
+  await edit.getByLabel('Reminder time (UTC)').fill(dueAt.toISOString().slice(0, 16))
+  await edit.getByRole('button', { name: 'Save reminder' }).click()
+  await expect(edit.getByRole('button', { name: 'Cancel reminder' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect
+    .poll(
+      async () => {
+        await page.reload()
+        try {
+          await page
+            .getByRole('button', { name: /Open notifications, 1 unread/ })
+            .waitFor({ timeout: 1200 })
+          return true
+        } catch {
+          return false
+        }
+      },
+      { timeout: 95_000, intervals: [1_000, 3_000, 5_000] },
+    )
+    .toBe(true)
+  await page.getByRole('button', { name: /Open notifications, 1 unread/ }).click()
+  const inbox = page.getByRole('dialog', { name: 'Notifications' })
+  await inbox.getByRole('link', { name: 'Worker delivery check' }).click()
+  await expect(edit.getByLabel('Name', { exact: true })).toHaveValue('Worker delivery check')
+  await expect(page.getByRole('button', { name: 'Open notifications', exact: true })).toBeVisible()
+})
+
+test('persists the Stage 4 domain records after reload', async ({ page, browser, baseURL }) => {
+  const email = `dayfold-${randomUUID()}@example.com`
+  await page.goto('/register')
+  await register(page, 'Domain workflow', email)
+  await page.getByRole('button', { name: /^Continue with/ }).click()
+  await page.getByRole('button', { name: 'Skip tour' }).click()
+  await page.getByRole('navigation').getByRole('link', { name: 'Groceries' }).click()
+  await page.getByRole('button', { name: 'Add shopping list' }).click()
+  await page
+    .getByRole('dialog', { name: 'Add shopping list' })
+    .getByLabel('Name')
+    .fill('Saturday shop')
+  await page.getByRole('button', { name: 'Save shopping list' }).click()
+  await page.getByLabel('Grocery item').fill('Rice')
+  await page.getByLabel('Quantity', { exact: true }).fill('1.5')
+  await page.getByRole('button', { name: 'Add item' }).click()
+  await page.getByRole('button', { name: 'Purchase Rice' }).click()
+  await expect(page.getByRole('button', { name: 'Purchase Rice' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.reload()
+  await expect(page.getByText('1.5', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Saturday shop.*1\/1/ })).toBeVisible()
+  await page.getByLabel('Options for Saturday shop', { exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Copy list', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await expect(page.getByRole('button', { name: 'Purchase Rice' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByRole('navigation').getByRole('link', { name: 'Self-care', exact: true }).click()
+  await page.getByRole('button', { name: 'Products', exact: true }).click()
+  await page.getByRole('button', { name: 'Add product', exact: true }).click()
+  const product = page.getByRole('dialog', { name: 'Add product' })
+  await product.getByLabel('Name', { exact: true }).fill('Daily sunscreen')
+  await product.getByLabel('In stock', { exact: true }).fill('2')
+  await product.getByRole('button', { name: 'Save product' }).click()
+  await expect(page.getByText('2 in stock', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Daily sunscreen', { exact: true })).toBeVisible()
+  await page.goto('/self-care?view=check-ins')
+  await expect(page).toHaveURL(/\/today#trackers$/)
+  await page.getByRole('button', { name: 'Good', exact: true }).click()
+  await page.getByRole('button', { name: 'Set water to 5 glasses', exact: true }).click()
+  await page.getByRole('button', { name: 'Energy 3 of 5', exact: true }).click()
+  await expect(page.getByText('5 of 8 glasses', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Good', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByRole('button', { name: 'Energy 3 of 5', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByText('5 of 8 glasses', { exact: true })).toBeVisible()
+  await page.getByRole('navigation').getByRole('link', { name: 'Fitness' }).click()
+  await page.getByRole('button', { name: '+ Plan workout', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Plan workout' })
+    .getByLabel('Name', { exact: true })
+    .fill('Lunch walk')
+  await page.getByRole('dialog', { name: 'Plan workout' }).getByLabel('Time').fill('12:30')
+  await page
+    .getByRole('dialog', { name: 'Plan workout' })
+    .getByRole('button', { name: 'Save', exact: true })
+    .click()
+  await page.getByRole('button', { name: 'Complete Lunch walk' }).click()
+  await expect(page.getByTitle('Logged', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Edit Lunch walk' }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit workout' })
+  await edit.getByLabel('Name', { exact: true }).fill('Updated workout')
+  await edit.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.reload()
+  await expect(page.getByText(/Lunch walk.*min/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit Updated workout' })).toBeVisible()
+  await page.getByRole('navigation').getByRole('link', { name: 'Notebook' }).click()
+  await page.getByRole('button', { name: '+ New notebook' }).click()
+  const book = page.getByRole('dialog', { name: 'New notebook' })
+  await book.getByLabel('Name', { exact: true }).fill('Ideas')
+  await book.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Add page' }).click()
+  const leaf = page.getByRole('dialog', { name: 'New page' })
+  await leaf.getByLabel('Name', { exact: true }).fill('Weekend plans')
+  await leaf.getByRole('button', { name: 'Save', exact: true }).click()
+  const content = page.getByRole('textbox', { name: 'Page content' })
+  await page.route('**/api/v1/notebooks/**/pages/**', (route) =>
+    route.request().method() === 'PUT' ? route.abort() : route.continue(),
+  )
+  await content.fill('Make time to read')
+  await expect(page.getByText('Draft kept in this tab.')).toBeVisible()
+  await page.unroute('**/api/v1/notebooks/**/pages/**')
+  await page.getByRole('button', { name: 'Retry save' }).click()
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(content).toHaveText('Make time to read')
+  await page.getByRole('button', { name: 'Heading 2' }).click()
+  await content.fill('Reading list')
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await expect(content).toHaveText('Reading list')
+  const pageSearch = page.getByRole('searchbox', { name: 'Search pages' })
+  await pageSearch.fill('No matching page here')
+  await expect(page.getByText('No matching pages.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Clear page search', exact: true }).click()
+  await expect(pageSearch).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Weekend plans' })).toBeVisible()
+  await page.getByRole('navigation').getByRole('link', { name: 'Money' }).click()
+  await page.getByRole('button', { name: 'Add expense', exact: true }).click()
+  const expense = page.getByRole('dialog', { name: 'Add expense' })
+  await expense.getByLabel('Name', { exact: true }).fill('Train ticket')
+  await expense.getByRole('radio', { name: 'Other', exact: true }).check()
+  await expense.getByLabel('Amount (£)', { exact: true }).fill('10.27')
+  await expense.getByRole('button', { name: 'Add expense', exact: true }).click()
+  await expect(page.getByText('Train ticket')).toBeVisible()
+  await page.getByRole('button', { name: 'Add income', exact: true }).click()
+  const income = page.getByRole('dialog', { name: 'Add income' })
+  await income.getByLabel('Name', { exact: true }).fill('Payday')
+  await income.getByLabel('Source', { exact: true }).fill('Weekend work')
+  await income.getByLabel('Amount (£)', { exact: true }).fill('100')
+  await expect(income.getByRole('combobox', { name: 'Frequency', exact: true })).toHaveCount(0)
+  await income.getByRole('button', { name: 'Add income', exact: true }).click()
+  await expect(page.getByText(/Weekend work/)).toBeVisible()
+  await expect(page.getByText(/Income £100.00/)).toBeVisible()
+  await expect(page.getByText('Most spent on', { exact: false })).toContainText('Other')
+  await page.getByRole('button', { name: 'Set GBP budget' }).click()
+  await page.getByLabel('Budget amount').fill('50')
+  await page.getByRole('button', { name: 'Save budget' }).click()
+  await expect(page.getByText('£39.73', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Train ticket')).toBeVisible()
+  await expect(page.getByText('£39.73', { exact: true })).toBeVisible()
+
+  const nav = page.getByRole('navigation', { name: 'Planner sections' })
+  await nav.getByRole('link', { name: 'Today' }).click()
+  await expect(page.getByRole('link', { name: 'Updated workout', exact: true })).toBeVisible()
+  await expect(page.locator('.today-summary').getByText('12:30 · 30 min')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toHaveCount(0)
+  await expect(page.locator('.coming-calendar')).toBeVisible()
+  page.once('dialog', (dialog) => dialog.accept())
+  await page.getByRole('button', { name: 'Reopen Updated workout', exact: true }).click()
+  const completeWorkout = page.getByRole('button', {
+    name: 'Complete Updated workout',
+    exact: true,
+  })
+  await completeWorkout.click()
+  await expect(
+    page.getByRole('button', { name: 'Reopen Updated workout', exact: true }),
+  ).toBeVisible()
+
+  await expect(page.getByRole('heading', { name: 'Trackers', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Good', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.goto('/settings/workspace')
+  await page.getByRole('checkbox', { name: 'Fitness', exact: true }).uncheck()
+  await page.getByRole('button', { name: 'Save workspace' }).click()
+  await expect(nav.getByRole('link', { name: 'Fitness' })).toHaveCount(0)
+  await nav.getByRole('link', { name: 'Today' }).click()
+  await expect(page.getByRole('heading', { name: 'Trackers' })).toBeVisible()
+  await expect(page.getByText('Updated workout')).toHaveCount(0)
+
+  await nav.getByRole('link', { name: 'Tasks', exact: true }).click()
+  await page.getByLabel('Task name', { exact: true }).fill('Quick appointment')
+  await page.getByLabel('Task time (optional)').fill('9:00')
+  await page.getByRole('combobox', { name: 'AM or PM' }).selectOption('PM')
+  await page.getByRole('button', { name: 'High', exact: true }).click()
+  await page.getByRole('button', { name: 'Add task', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Quick appointment', exact: true })).toBeVisible()
+  await expect(page.getByText('21:00', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Open task editor', exact: true }).click()
+  const past = page.getByRole('dialog', { name: 'Add task' })
+  await past.getByLabel('Name', { exact: true }).fill('Carry-over appointment')
+  await past.getByLabel('Date', { exact: true }).fill('2024-05-01')
+  await past.getByRole('button', { name: 'Add task', exact: true }).click()
+  await expect(page.getByText(/Carry-over appointment/)).toBeVisible()
+  await page.getByRole('button', { name: 'Move all to today', exact: true }).click()
+  await expect(
+    page.getByRole('button', { name: 'Carry-over appointment', exact: true }),
+  ).toBeVisible()
+  await nav.getByRole('link', { name: 'Calendar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'This month’s highlights' })).toBeVisible()
+  expect(
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      return (
+        getComputedStyle(document.documentElement).fontFamily.includes('Poppins') &&
+        document.fonts.check('400 16px Poppins')
+      )
+    }),
+  ).toBe(true)
+
+  const fresh = await browser.newContext({ baseURL })
+  try {
+    const other = await fresh.newPage()
+    await other.goto('/money')
+    await other.getByLabel('Email', { exact: true }).fill(email)
+    await other.getByLabel('Password', { exact: true }).fill(password)
+    await other.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(other.getByText('Train ticket')).toBeVisible()
+    await expect(other.getByText('£39.73', { exact: true })).toBeVisible()
+    await other.setViewportSize({ width: 390, height: 844 })
+    expect(await other.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    )
+    await other.goto('/notebook')
+    await expect(other.getByText('Weekend plans', { exact: true })).toBeVisible()
+    expect(await other.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    )
   } finally {
     await fresh.close()
   }

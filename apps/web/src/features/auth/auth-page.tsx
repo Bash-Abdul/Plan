@@ -67,6 +67,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           />
         )}
       </form>
+      {!register && (
+        <Link className="account-link" to="/forgot-password">
+          Forgot your password?
+        </Link>
+      )}
       <p className="account-link">
         {register ? 'Already have an account? ' : 'New to Dayfold? '}
         <Link to={register ? '/login' : '/register'} state={state}>

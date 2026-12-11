@@ -1,0 +1,534 @@
+.shell:has(> .workspace-header) {
+  max-width: 1660px;
+  padding-inline: clamp(16px, 3vw, 50px);
+}
+
+.shell:has(> .workspace-header) .workspace-header {
+  padding-block: clamp(10px, 2vw, 26px) 12px;
+}
+
+.shell:has(> .workspace-header) .workspace-nav {
+  width: 100%;
+  justify-content: space-between;
+  border-radius: 999px;
+}
+
+.shell:has(> .workspace-header) .workspace-nav a {
+  justify-content: center;
+  padding-inline: clamp(8px, 1vw, 18px);
+}
+
+.shell:has(> .workspace-header) .workspace-nav a.active,
+.shell:has(> .workspace-header) .workspace-nav a.active:hover {
+  background: var(--active) !important;
+  color: var(--on-active) !important;
+}
+
+.shell:has(> .workspace-header) .pagehead {
+  border-bottom: 0;
+  padding-block: 12px 18px;
+}
+
+.shell:has(> .workspace-header) .pagehead h1 {
+  font-size: clamp(1.9rem, 3vw, 2.6rem);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+}
+
+.shell:has(> .workspace-header) .pagehead .segment,
+.shell:has(> .workspace-header) .pagehead .segment button,
+.shell:has(> .workspace-header) .datebar .pill {
+  border-radius: 999px;
+}
+
+.shell:has(> .workspace-header) .week-strip {
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+}
+
+.shell:has(> .workspace-header) .week-strip button {
+  min-height: 62px;
+  border: 1px solid color-mix(in srgb, var(--border) 42%, transparent);
+  border-radius: 15px;
+}
+
+.shell:has(> .workspace-header) .week-strip button b {
+  display: grid;
+  place-items: center;
+  min-width: 25px;
+  min-height: 25px;
+  margin: 3px auto 0;
+  border-radius: 50%;
+  background: var(--soft);
+}
+
+.shell:has(> .workspace-header) .week-strip button.active b {
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+}
+
+.planner-surface,
+.shell:has(> .workspace-header) :is(.task-card, .grocery-card, .money-card, .calendar-highlights) {
+  border-radius: 21px;
+  padding: clamp(14px, 1.6vw, 22px);
+  min-width: 0;
+}
+
+.planner-list-row {
+  min-height: 43px;
+  border-bottom: 1px solid var(--line);
+}
+
+.planner-list-row:last-child {
+  border-bottom: 0;
+}
+
+.shell:has(> .workspace-header) .round.primary {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+
+.shell:has(> .workspace-header) .row .edit,
+.planner-quiet-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--muted);
+}
+
+.shell:has(> .workspace-header) .row .edit:hover,
+.planner-quiet-icon:hover {
+  color: var(--ink);
+}
+
+.planner-heading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.planner-heading-actions .pill {
+  border-radius: 999px;
+}
+.task-card .cardhead {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.planner-filter-menu {
+  position: relative;
+}
+.planner-filter-menu summary {
+  list-style: none;
+  cursor: pointer;
+}
+.planner-filter-menu summary::-webkit-details-marker {
+  display: none;
+}
+.planner-filter-options {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0;
+  top: calc(100% + 5px);
+  min-width: max-content;
+  display: grid;
+  gap: 7px;
+  padding: 9px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px #24170f20;
+}
+
+.shell:has(> .workspace-header) .calendar-card {
+  padding: clamp(9px, 1.1vw, 14px);
+}
+.shell:has(> .workspace-header) .calendar-grid {
+  gap: 7px;
+  background: transparent;
+  border: 0;
+}
+.shell:has(> .workspace-header) .calendar-grid .weekday {
+  background: transparent;
+}
+.shell:has(> .workspace-header) .calendar-cell {
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--line) 44%, transparent);
+  background: color-mix(in srgb, var(--soft) 58%, var(--card));
+  padding: 7px;
+}
+.shell:has(> .workspace-header) .calendar-cell .event-chip {
+  border-radius: 6px;
+}
+.shell:has(> .workspace-header) .calendar-cell .cell-head button:first-child {
+  border-radius: 50%;
+}
+
+.pantry-layout .grocery-list-picker {
+  border-radius: 999px;
+}
+.shell:has(> .workspace-header) .meals section {
+  border-radius: 13px;
+}
+.shell:has(> .workspace-header) .meals .meal {
+  border-radius: 9px;
+}
+
+.planner-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 12px 15px;
+}
+.routine-grid {
+  display: grid;
+  align-items: start;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+}
+.routine-occurrence-card > fieldset > .row .row-title {
+  font-weight: 600;
+  font-size: 1rem;
+}
+.routine-occurrence-card .check {
+  border-radius: 50%;
+}
+.routine-occurrence-card .row:last-child {
+  border-bottom: 0;
+}
+
+.shell:has(> .workspace-header) .fitness-hero {
+  background: var(--card);
+}
+.shell:has(> .workspace-header) .fitness-stats {
+  gap: 8px;
+}
+.shell:has(> .workspace-header) .fitness-stats > div {
+  border-radius: 11px;
+}
+.training-day {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 52px;
+  border-bottom: 1px solid var(--line);
+  padding-block: 4px;
+}
+.training-day h3 {
+  font-size: 0.88rem;
+}
+.training-day h3 small {
+  display: block;
+  font-weight: 400;
+}
+.training-day-entries {
+  min-width: 0;
+}
+.training-day .row {
+  gap: 7px;
+}
+.training-complete,
+.training-logged {
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.training-logged {
+  display: grid;
+  place-items: center;
+  background: var(--sage);
+  color: #172411;
+}
+.training-plan-meta {
+  white-space: nowrap;
+}
+
+.shell:has(> .workspace-header) .notebook .paper {
+  border-radius: 21px;
+  padding: clamp(15px, 2vw, 24px);
+}
+.shell:has(> .workspace-header) .notebook .writing {
+  min-height: clamp(320px, 47vh, 480px);
+}
+.shell:has(> .workspace-header) .notebook .editor-tools button {
+  border-radius: 50%;
+}
+.shell:has(> .workspace-header) .notebook .select-row .pill {
+  border-radius: 999px;
+}
+
+.shell:has(> .workspace-header) .money-summary .hero-score {
+  font-weight: 600;
+}
+.shell:has(> .workspace-header) .money-card .row {
+  min-height: 43px;
+}
+.shell:has(> .workspace-header) .money-card .row:last-child {
+  border-bottom: 0;
+}
+
+@media (min-width: 851px) {
+  .shell:has(> .workspace-header) .planner-wide-left {
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .shell:has(> .workspace-header) .pantry-layout,
+  .shell:has(> .workspace-header) .notebook {
+    grid-template-columns: minmax(230px, 0.4fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+@media (max-width: 1050px) {
+  .shell:has(> .workspace-header) .workspace-nav {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 600px) {
+  .shell:has(> .workspace-header) .week-strip {
+    gap: 4px;
+  }
+  .shell:has(> .workspace-header) .week-strip button {
+    min-height: 49px;
+    border-radius: 10px;
+    padding-inline: 1px;
+  }
+  .shell:has(> .workspace-header) .week-strip button b {
+    min-width: 20px;
+    min-height: 20px;
+  }
+  .training-day {
+    grid-template-columns: 3rem minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .training-plan-meta {
+    white-space: normal;
+    text-align: end;
+  }
+}
+
+.money-budget-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+.money-budget-line .pill {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1051px) and (max-width: 1320px) {
+  .shell:has(> .workspace-header) .workspace-nav {
+    gap: 0;
+  }
+  .shell:has(> .workspace-header) .workspace-nav a {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+
+.notebook-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  margin-bottom: 10px;
+  padding-inline: 11px 7px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--soft) 62%, var(--card));
+  color: var(--muted);
+}
+
+.notebook-search:focus-within {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+}
+
+.notebook-search > svg {
+  flex: none;
+}
+.notebook-search input {
+  flex: 1;
+  padding: 8px 0;
+  outline: none;
+  border: 0;
+  background: transparent;
+}
+.notebook-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.notebook-search .round {
+  border: 0;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+}
+
+.task-priority-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.task-priority-choice,
+.task-priority-badge {
+  --priority-dot: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+:root[data-theme='dark'] :is(.task-priority-choice, .task-priority-badge) {
+  background: var(--card);
+}
+.task-priority-choice {
+  min-height: 35px;
+  padding: 6px 10px;
+}
+.task-priority-choice[aria-pressed='true'] {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
+}
+.task-priority-badge {
+  padding: 3px 7px;
+  margin-inline-start: 6px;
+}
+.task-priority-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--priority-dot);
+}
+:is(.task-priority-choice, .task-priority-badge)[data-priority='high'] {
+  --priority-dot: var(--blush);
+}
+:is(.task-priority-choice, .task-priority-badge)[data-priority='medium'] {
+  --priority-dot: var(--amber);
+}
+:is(.task-priority-choice, .task-priority-badge)[data-priority='low'] {
+  --priority-dot: var(--sage);
+}
+.form-field-title {
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+:is(.task-list-row, .schedule-row, .routine-step-row) .check {
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  border-color: color-mix(in srgb, var(--muted) 55%, var(--line));
+}
+
+:is(.task-list-row, .schedule-row, .routine-step-row) .check.checked {
+  border-color: var(--sage);
+  background: var(--tint-leaf);
+  color: #274326;
+}
+
+:root[data-theme='dark'] :is(.task-list-row, .schedule-row, .routine-step-row) .check.checked {
+  color: #c9e7ba;
+}
+
+.routine-step-editor {
+  display: grid;
+  gap: 6px;
+}
+.routine-step-editor .step-instructions {
+  width: 100%;
+  font-size: 0.83rem;
+}
+.routine-step-row .step-note {
+  display: block;
+  color: var(--muted);
+}
+.quick-editor .add-routine-step {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: transparent;
+}
+
+.money-category-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+.money-category-options label {
+  position: relative;
+  cursor: pointer;
+}
+.money-category-options input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.money-category-options label > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--card);
+  font-size: 0.81rem;
+}
+.money-category-options input:checked + span {
+  background: var(--soft);
+  border-color: var(--focus);
+}
+.money-category-options input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.money-category-options .dot {
+  flex: none;
+}
+.money-top-category {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 0.85rem;
+}
+.money-top-category > strong {
+  margin-inline-start: auto;
+}
+.money-legend {
+  list-style: none;
+  padding: 0;
+}
+.money-legend li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 0.8rem;
+}
+.money-legend li span:last-child {
+  color: var(--muted);
+}

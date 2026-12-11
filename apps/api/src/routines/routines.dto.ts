@@ -25,6 +25,7 @@ export class RulesRange {
 export class StepDraft {
   @IsOptional() @IsUUID() id?: string
   @IsString() @MaxLength(120) declare label: string
+  @IsOptional() @IsString() @MaxLength(500) note?: string | null
 }
 
 export class WriteRule {

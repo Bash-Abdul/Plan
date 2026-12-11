@@ -1,6 +1,6 @@
 import type { OccurrenceState, RepeatRule } from '../recurrence/recurrence.types.js'
 
-export const RULE_KINDS = ['commitment', 'habit', 'routine'] as const
+export const RULE_KINDS = ['commitment', 'habit', 'routine', 'activity'] as const
 export type RuleKind = (typeof RULE_KINDS)[number]
 
 export interface RuleFields {
@@ -19,6 +19,7 @@ export interface RuleRecord extends RuleFields {
 export interface Step {
   id: string
   label: string
+  note: string | null
   position: number
   createdOn: string
   retiredOn: string | null
@@ -40,5 +41,5 @@ export interface RuleOccurrence {
   date: string
   time: string | null
   state: OccurrenceState
-  steps: { id: string; label: string; completed: boolean }[]
+  steps: { id: string; label: string; note: string | null; completed: boolean }[]
 }

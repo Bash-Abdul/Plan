@@ -25,6 +25,7 @@ export class WriteTask {
   @IsOptional() @Matches(TIME_PATTERN) scheduledTime?: string | null
   @IsOptional() @Matches(DATE_PATTERN) deadline?: string | null
   @IsOptional() @IsUUID() categoryId?: string | null
+  @IsOptional() @IsString() @MaxLength(60) categoryName?: string | null
   @IsOptional() @ValidateNested() @Type(() => RepeatInput) repeat?: RepeatInput
 }
 

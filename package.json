@@ -16,6 +16,7 @@
     "preview": "npm run preview --workspace=@dayfold/web --",
     "dev:web": "npm run dev --workspace=@dayfold/web --",
     "dev:api": "npm run dev -w @dayfold/api --",
+    "start:worker": "npm run start:worker -w @dayfold/api --",
     "dev:all": "concurrently --kill-others --names web,api \"npm:dev:web\" \"npm:dev:api\"",
     "test": "npm run test --workspaces --if-present",
     "db:generate": "npm run db:generate -w @dayfold/api --",
