@@ -15,7 +15,7 @@ import {
   Sun,
   Wallet,
 } from 'lucide-react'
-import { Link, NavLink } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import { NotificationBell } from '../features/notifications/notification-center'
 import { MODULES, useSavePreferences } from '../features/workspace/workspace-api'
 import type { ModuleId, ModuleSetting } from '../features/workspace/workspace-api'
@@ -93,6 +93,9 @@ export function WorkspaceHeader({
   const { account, effectiveTheme } = useWorkspace()
   const save = useSavePreferences(account.id)
   const [dialog, setDialog] = useState<'search' | null>(null)
+  const { search } = useLocation()
+  const holidaySetting = new URLSearchParams(search).get('holidays')
+  const holidayQuery = holidaySetting ? '?' + new URLSearchParams({ holidays: holidaySetting }) : ''
   const activeModules = modules.filter(({ enabled }) => enabled)
   const nextTheme = effectiveTheme === 'dark' ? 'light' : 'dark'
   const themeLabel = 'Switch to ' + nextTheme + ' mode'
@@ -102,14 +105,18 @@ export function WorkspaceHeader({
       <header className="workspace-header">
         {brand}
         <nav aria-label="Planner sections" className="workspace-nav">
-          <NavLink to="/today" data-section="today">
+          <NavLink to={'/today' + holidayQuery} data-section="today">
             <Sun size={15} aria-hidden="true" />
             <span>Today</span>
           </NavLink>
           {activeModules.map(({ moduleId, displayLabel }) => {
             const Icon = moduleIcons[moduleId]
             return (
-              <NavLink key={moduleId} to={'/' + moduleId} data-section={moduleId}>
+              <NavLink
+                key={moduleId}
+                to={'/' + moduleId + (moduleId === 'calendar' ? holidayQuery : '')}
+                data-section={moduleId}
+              >
                 <Icon size={15} aria-hidden="true" />
                 <span>{displayLabel ?? MODULES[moduleId]}</span>
               </NavLink>

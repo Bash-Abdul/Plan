@@ -12,6 +12,7 @@ import type { RuleOccurrence } from '../rules/rule-api'
 import { useModules } from '../workspace/workspace-api'
 import { useWorkspace } from '../workspace/workspace-context'
 import type { CalendarEvent, ScheduledTask } from './calendar-api'
+import type { CalendarHoliday } from './calendar-holidays'
 
 interface DayPlans {
   routines: RuleOccurrence[]
@@ -33,6 +34,7 @@ export function CalendarDay({
   day,
   events,
   tasks,
+  holidays,
   calendarPending,
   calendarUnavailable,
   editEvent,
@@ -40,6 +42,7 @@ export function CalendarDay({
   day: string
   events: CalendarEvent[]
   tasks: ScheduledTask[]
+  holidays: CalendarHoliday[]
   calendarPending: boolean
   calendarUnavailable: boolean
   editEvent: (event: CalendarEvent) => void
@@ -153,9 +156,17 @@ export function CalendarDay({
       {showBills && money.data?.truncated && (
         <p className="muted">Some bills are hidden by the display limit.</p>
       )}
-      {!loading && !calendarUnavailable && !failed && !entries.length && (
+      {!loading && !calendarUnavailable && !failed && !entries.length && !holidays.length && (
         <Empty>Nothing scheduled for this day.</Empty>
       )}
+      {holidays.map((holiday) => (
+        <div className="row calendar-agenda-row" key={holiday.title}>
+          <small className="calendar-agenda-time">All day</small>
+          <span className="calendar-agenda-dot" data-kind="holiday" aria-hidden="true" />
+          <span className="row-title">{holiday.title}</span>
+          <small className="calendar-agenda-count">{holiday.kind}</small>
+        </div>
+      ))}
       {entries.map(({ key, kind, time, allDay, complete, title, trailing }) => (
         <div className="row calendar-agenda-row" key={key}>
           <small className="calendar-agenda-time">

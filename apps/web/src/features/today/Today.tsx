@@ -4,10 +4,12 @@ import { Link, useLocation } from 'react-router'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import dayfoldMascot from '../../assets/dayfold-mascot.png'
 import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
-import { asDate } from '../../shared/planner/model'
+import { asDate, shift } from '../../shared/planner/model'
 import { PlannerWeek, usePlannerDate } from '../../shared/planner/planner-date'
 import { Add, Bar, Card, Empty, Toggle } from '../../shared/ui/planner-ui'
 import type { CalendarEvent } from '../calendar/calendar-api'
+import { holidaysInRange, readHolidayRegion } from '../calendar/calendar-holidays'
+import { calendarDayHref, calendarList } from '../calendar/calendar-list'
 import type { WorkoutPlan } from '../fitness/fitness-api'
 import type { Meal } from '../groceries/grocery-api'
 import type { CheckIn } from '../self-care/check-ins'
@@ -62,7 +64,8 @@ const noProgress: Progress = { completed: 0, total: 0 }
 
 export function Today() {
   const date = usePlannerDate()
-  const { hash } = useLocation()
+  const { hash, search } = useLocation()
+  const holidaySetting = new URLSearchParams(search).get('holidays')
   const { account, preferences } = useWorkspace()
   const modules = useModules(account.id).data?.modules ?? []
   const [draft, setDraft] = useState<Draft>()
@@ -89,6 +92,15 @@ export function Today() {
   const summaries = status.filter(({ id }) => id !== 'calendar' && id !== 'rules')
   const showTasks = enabled.includes('tasks')
   const showEvents = enabled.includes('calendar')
+  const comingUp =
+    showEvents && data
+      ? calendarList(
+          [...data.events, ...data.upcoming],
+          holidaysInRange(date.day, shift(date.day, 30), readHolidayRegion(holidaySetting)),
+          date.day,
+          holidaySetting,
+        )
+      : []
   const showRoutines = enabled.includes('self-care')
   const showHabits = enabled.includes('rules')
   useEffect(() => {
@@ -131,7 +143,7 @@ export function Today() {
                   hourCycle: 'h23',
                 }).format(new Date(event.startsAt)),
           kind: 'event' as const,
-          href: '/calendar?' + new URLSearchParams({ date: date.day, record: event.id }),
+          href: calendarDayHref(date.day, holidaySetting, event.id),
         }))
       : []),
     ...workouts.map((plan) => ({
@@ -495,31 +507,34 @@ export function Today() {
                 <Card
                   title="Coming up"
                   action={
-                    <Link className="coming-calendar pill" to={'/calendar?date=' + date.day}>
+                    <Link
+                      className="coming-calendar pill"
+                      to={calendarDayHref(date.day, holidaySetting)}
+                    >
                       <CalendarDays size={15} aria-hidden="true" /> Calendar
                     </Link>
                   }
                 >
-                  {!data.upcoming.length && (
-                    <Empty>No upcoming events in the next seven days.</Empty>
-                  )}
-                  {data.upcoming.map((event) => (
-                    <div className="row upcoming-row" key={event.id + event.occurrenceDate}>
-                      <span className="schedule-status schedule-event" aria-hidden="true" />
-                      <Link
-                        className="row-title scheduled-link"
-                        to={
-                          '/calendar?' +
-                          new URLSearchParams({ date: event.displayStart, record: event.id })
-                        }
-                      >
-                        {event.title}
-                      </Link>
-                      <small className="meta">
-                        {formatDate(event.displayStart, { day: 'numeric', month: 'short' })}
-                      </small>
-                    </div>
-                  ))}
+                  {!comingUp.length && <Empty>No events or holidays coming up.</Empty>}
+                  <div className="coming-up-list">
+                    {comingUp.map((entry) => (
+                      <div className="row upcoming-row" key={entry.key}>
+                        <span
+                          className={
+                            'schedule-status ' +
+                            (entry.holiday ? 'schedule-holiday' : 'schedule-event')
+                          }
+                          aria-hidden="true"
+                        />
+                        <Link className="row-title scheduled-link" to={entry.href}>
+                          {entry.title}
+                        </Link>
+                        <small className="meta">
+                          {formatDate(entry.date, { day: 'numeric', month: 'short' })}
+                        </small>
+                      </div>
+                    ))}
+                  </div>
                 </Card>
               )}
               <TodayReminders day={date.day} enabled={permitted} />

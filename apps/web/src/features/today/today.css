@@ -299,6 +299,13 @@
 .schedule-status.schedule-event {
   background: var(--blue);
 }
+.schedule-status.schedule-holiday {
+  background: var(--accent-ink);
+}
+.coming-up-list {
+  max-height: 24rem;
+  overflow-y: auto;
+}
 .schedule-status:is(.schedule-workout, .schedule-meal, .schedule-habit) {
   background: var(--sage);
 }

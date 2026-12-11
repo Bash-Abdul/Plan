@@ -608,6 +608,61 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await page.reload()
   await expect(page.getByText(/Lunch walk.*min/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Edit Updated workout' })).toBeVisible()
+
+  await page.goto('/calendar?date=2026-12-11&view=day')
+  for (const [title, date] of [
+    ['Previous day appointment', '2026-12-10'],
+    ['Same-day catch-up', '2026-12-11'],
+    ['Next-day coffee', '2026-12-12'],
+  ]) {
+    await page.getByRole('button', { name: 'Add event', exact: true }).click()
+    const event = page.getByRole('dialog', { name: 'Add event' })
+    await event.getByLabel('Name', { exact: true }).fill(title)
+    await event.getByLabel('First day').fill(date)
+    await event.getByLabel('Last day').fill(date)
+    await event.getByRole('button', { name: 'Add event', exact: true }).click()
+    await expect(event).toBeHidden()
+  }
+  await page.goto('/today?date=2026-12-11')
+  const comingUp = page.locator('.coming-up-list')
+  await expect(comingUp.getByRole('link', { name: 'Same-day catch-up' })).toBeVisible()
+  await expect(comingUp.getByRole('link', { name: 'Next-day coffee' })).toBeVisible()
+  await expect(comingUp.getByRole('link', { name: 'Christmas Day', exact: true })).toBeVisible()
+  await expect(comingUp.getByRole('link', { name: 'Previous day appointment' })).toHaveCount(0)
+  await page.goto('/today?date=2026-12-10')
+  await expect(comingUp.getByRole('link', { name: 'Previous day appointment' })).toBeVisible()
+
+  await page.goto('/calendar?date=2026-12-11')
+  const highlights = page.locator('.calendar-highlights-list')
+  for (const title of [
+    'Previous day appointment',
+    'Same-day catch-up',
+    'Next-day coffee',
+    'Christmas Day',
+  ]) {
+    await expect(highlights.getByRole('link', { name: title, exact: true })).toBeVisible()
+  }
+  await page.getByRole('combobox', { name: 'Holidays' }).selectOption('off')
+  await page.getByRole('navigation').getByRole('link', { name: 'Today', exact: true }).click()
+  await expect(page).toHaveURL(/holidays=off/)
+  await expect(comingUp.getByRole('link', { name: 'Christmas Day', exact: true })).toHaveCount(0)
+
+  await page.goto('/calendar?date=2027-12-25')
+  await page.getByRole('button', { name: 'Christmas Day', exact: true }).click()
+  const holidays = page.locator('.calendar-agenda')
+  await expect(holidays.getByText('Christmas Day', { exact: true })).toBeVisible()
+  await expect(holidays.getByText('Observance', { exact: true })).toBeVisible()
+  await page.goto('/calendar?date=2027-12-27&view=day')
+  await expect(holidays.getByText('Christmas Day (substitute day)', { exact: true })).toBeVisible()
+  await expect(holidays.getByText('Bank holiday', { exact: true })).toBeVisible()
+  await page.goto('/calendar?date=2027-01-04&view=day')
+  await page.getByRole('combobox', { name: 'Holidays' }).selectOption('scotland')
+  await expect(holidays.getByText('2nd January (substitute day)', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('combobox', { name: 'Holidays' })).toHaveValue('scotland')
+  await page.getByRole('combobox', { name: 'Holidays' }).selectOption('off')
+  await expect(holidays.getByText('2nd January (substitute day)', { exact: true })).toHaveCount(0)
+
   await page.getByRole('navigation').getByRole('link', { name: 'Notebook' }).click()
   await page.getByRole('button', { name: '+ New notebook' }).click()
   const book = page.getByRole('dialog', { name: 'New notebook' })

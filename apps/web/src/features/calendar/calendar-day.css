@@ -54,6 +54,10 @@
   background: var(--sage);
 }
 
+.calendar-agenda-dot[data-kind='holiday'] {
+  background: var(--accent-ink);
+}
+
 .calendar-agenda-status {
   display: grid;
   place-items: center;
@@ -84,4 +88,39 @@
     grid-template-columns: 62px 21px minmax(0, 1fr) auto;
     gap: 6px;
   }
+}
+.calendar-date-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+}
+
+.calendar-holiday-setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-block: 5px 8px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.calendar-holiday-setting select {
+  width: auto;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+}
+
+.calendar-cell .calendar-holiday-chip {
+  background: var(--tint-lilac);
+  color: var(--ink);
+}
+
+.calendar-highlights-list {
+  max-height: 24rem;
+  overflow-y: auto;
 }
