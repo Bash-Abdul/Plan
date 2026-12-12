@@ -1376,17 +1376,22 @@ test('a client expecting another account cannot read or write workspace settings
 
 test('Better Auth handles verification and recovery without exposing account existence', async () => {
   const captured = app.get(EmailTransport)
-  const link = async (email, subject) => {
+  const readEmail = async (email, subject) => {
     for (let attempt = 0; attempt < 40; attempt += 1) {
       const message = captured
         .testMessages()
         .findLast((entry) => entry.to === email && entry.subject === subject)
-      if (message) return new URL(message.text.split('\n').at(-1))
+      if (message) return message
       await pause(25)
     }
     throw new Error('Expected captured test email')
   }
-  const prove = await link(a.email, 'Verify your Dayfold email')
+  const link = async (email, subject) =>
+    new URL((await readEmail(email, subject)).text.split('\n').at(-1))
+  const verification = await readEmail(a.email, 'Verify your Dayfold email')
+  expect(verification.html).toContain('Confirm email address')
+  expect(verification.text).toContain('valid for one hour')
+  const prove = new URL(verification.text.split('\n').at(-1))
   const verified = await http.get(prove.pathname + prove.search).expect(302)
   expect(verified.headers.location).toBe(origin + '/verify-email?verified=1')
   expect((await http.get(me).set('Cookie', a.cookie).expect(200)).body.user.emailVerified).toBe(
@@ -1401,7 +1406,10 @@ test('Better Auth handles verification and recovery without exposing account exi
     .body
   const known = (await requestReset(a.email).expect(200)).body
   expect(known).toEqual(unknown)
-  const resetUrl = await link(a.email, 'Reset your Dayfold password')
+  const recovery = await readEmail(a.email, 'Reset your Dayfold password')
+  expect(recovery.html).toContain('Choose a new password')
+  expect(recovery.text).toContain('expires in 30 minutes')
+  const resetUrl = new URL(recovery.text.split('\n').at(-1))
   const redirected = await http.get(resetUrl.pathname + resetUrl.search).expect(302)
   const token = new URL(redirected.headers.location).searchParams.get('token')
   const password = randomBytes(20).toString('hex')
@@ -1412,6 +1420,9 @@ test('Better Auth handles verification and recovery without exposing account exi
       .send({ token: value, newPassword: password })
   await reset(randomUUID()).expect(400)
   await reset(token).expect(200)
+  const securityAlert = await readEmail(a.email, 'Your Dayfold password changed')
+  expect(securityAlert.html).toContain('Review account security')
+  expect(securityAlert.text).toContain('secure your email account')
   await http.get(me).set('Cookie', a.cookie).expect(401)
   await reset(token).expect(400)
   await requestReset(a.email).expect(200)

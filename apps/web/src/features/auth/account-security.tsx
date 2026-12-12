@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Mail } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -130,6 +131,7 @@ export function VerifyEmail() {
 }
 
 export function VerificationStatus({ account }: { account: Account }) {
+  const [showToast, setShowToast] = useState(false)
   const resend = useMutation({
     mutationKey: ['account', account.id, 'resend-verification'],
     mutationFn: () =>
@@ -138,7 +140,15 @@ export function VerificationStatus({ account }: { account: Account }) {
         accountId: account.id,
         body: { email: account.email },
       }),
+    onMutate: () => setShowToast(false),
+    onSuccess: () => setShowToast(true),
   })
+
+  useEffect(() => {
+    if (!showToast) return
+    const timeout = window.setTimeout(() => setShowToast(false), 6000)
+    return () => window.clearTimeout(timeout)
+  }, [showToast])
 
   if (account.emailVerified) return <p>Email verified</p>
   return (
@@ -152,8 +162,18 @@ export function VerificationStatus({ account }: { account: Account }) {
       >
         {resend.isPending ? 'Sending…' : 'Resend verification email'}
       </button>
-      {resend.isSuccess && <p role="status">Check your inbox for a verification link.</p>}
+      {resend.isSuccess && (
+        <p className="muted">Check your inbox and spam folder for the verification link.</p>
+      )}
       {resend.error && <ErrorNotice error={resend.error} />}
+      <div className="verification-status" role="status" aria-atomic="true">
+        {showToast && (
+          <div className="verification-toast">
+            <Mail size={18} aria-hidden="true" />
+            <span>Verification email requested</span>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
