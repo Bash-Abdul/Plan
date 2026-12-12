@@ -512,16 +512,70 @@ dialog.quick-editor {
   margin-top: 6px;
 }
 
-.quick-options > summary {
-  width: fit-content;
-  color: var(--muted);
-  cursor: pointer;
-  font-size: .86rem;
+.task-plan-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
 }
 
-.quick-options > .form,
-.quick-editor form + .quick-options {
-  margin-top: 12px;
+.task-plan-fields > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+.money-amount-fields,
+.checklist-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.money-amount-fields select {
+  min-width: 88px;
+}
+
+.editor-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.editor-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.reminder-form {
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 14px;
+}
+
+.reminder-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.reminder-choices label {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  gap: 6px;
+  background: var(--card);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.reminder-choices input {
+  accent-color: var(--active);
+}
+
+.reminder-form :is(input[type='number'], input[type='datetime-local'], input[type='date']) {
+  background: var(--card);
 }
 
 .money-card,

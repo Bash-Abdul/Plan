@@ -88,25 +88,23 @@ export function TaskEditor({
             <span className="form-field-title">Priority</span>
             <PriorityChoices value={priority} onChange={setPriority} />
           </div>
-          <details className="quick-options">
-            <summary>More options</summary>
-            <div className="form">
-              <label>
-                Notes
-                <textarea
-                  name="description"
-                  maxLength={4000}
-                  rows={2}
-                  defaultValue={task?.description ?? ''}
-                />
-              </label>
-              <label>
-                Deadline
-                <input name="deadline" type="date" defaultValue={task?.deadline ?? ''} />
-              </label>
-              <RecurrenceFields initial={task?.repeat} existingSeries={Boolean(task?.seriesId)} />
-            </div>
-          </details>
+          <div className="form task-plan-fields">
+            <label>
+              Deadline
+              <input name="deadline" type="date" defaultValue={task?.deadline ?? ''} />
+            </label>
+            <RecurrenceFields initial={task?.repeat} existingSeries={Boolean(task?.seriesId)} />
+          </div>
+          <label>
+            Notes
+            <textarea
+              name="description"
+              maxLength={4000}
+              rows={2}
+              placeholder="Add a note"
+              defaultValue={task?.description ?? ''}
+            />
+          </label>
           <div className="form-actions">
             {task && (
               <button
@@ -130,22 +128,16 @@ export function TaskEditor({
         </fieldset>
         {save.error && <ErrorNotice error={save.error} />}
       </form>
-      {task && (
-        <details className="quick-options">
-          <summary>
-            Checklist{task.subtasks.length ? ' (' + task.subtasks.length + ')' : ''}
-          </summary>
-          <TaskChecklist task={task} occurrenceDate={occurrenceDate} />
-        </details>
-      )}
       {task && !task.retired && (
         <ReminderEditor
           source="task"
           sourceId={task.id}
           repeating={Boolean(task.seriesId)}
           occurrenceDate={occurrenceDate}
+          defaultMode={task.scheduledTime ? 'offset' : 'time'}
         />
       )}
+      {task && <TaskChecklist task={task} occurrenceDate={occurrenceDate} />}
     </Modal>
   )
 }
@@ -162,7 +154,7 @@ function TaskChecklist({ task, occurrenceDate }: { task: Task; occurrenceDate?: 
   const canCheck = !task.seriesId || Boolean(datedPath)
   const label = datedPath ? 'Checklist for ' + occurrenceDate : 'Checklist'
   return (
-    <section className="section-gap">
+    <section className="editor-section stack" aria-label={label}>
       <h3>{label}</h3>
       {task.seriesId && !datedPath && (
         <p className="muted">Open a scheduled occurrence to check off items.</p>
@@ -172,7 +164,9 @@ function TaskChecklist({ task, occurrenceDate }: { task: Task; occurrenceDate?: 
         <RequestFailure error={dated.error} retry={() => void dated.refetch()} />
       )}
       <fieldset disabled={save.isPending}>
-        {!items.length && (!datedPath || dated.data) && <Empty>No checklist items.</Empty>}
+        {task.retired && !items.length && (!datedPath || dated.data) && (
+          <Empty>No checklist items.</Empty>
+        )}
         {items.map((item) => (
           <div className="row" key={item.id}>
             {canCheck && (
@@ -203,7 +197,7 @@ function TaskChecklist({ task, occurrenceDate }: { task: Task; occurrenceDate?: 
         ))}
         {!task.retired && (
           <form
-            className="select-row"
+            className="checklist-input"
             onSubmit={(event) => {
               event.preventDefault()
               if (!title.trim() || save.isPending) return
@@ -215,6 +209,7 @@ function TaskChecklist({ task, occurrenceDate }: { task: Task; occurrenceDate?: 
           >
             <input
               aria-label="New checklist item"
+              placeholder="Add a checklist item"
               value={title}
               maxLength={120}
               required
