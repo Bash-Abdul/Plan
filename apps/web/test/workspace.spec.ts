@@ -524,7 +524,7 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   const inbox = page.getByRole('dialog', { name: 'Notifications' })
   await inbox.getByRole('link', { name: 'Worker delivery check' }).click()
   await expect(edit.getByLabel('Name', { exact: true })).toHaveValue('Worker delivery check')
-  await expect(page.getByRole('button', { name: 'Open notifications', exact: true })).toBeVisible()
+  await expect(inbox).toBeHidden()
 })
 
 test('persists the Stage 4 domain records after reload', async ({ page, browser, baseURL }) => {
