@@ -163,35 +163,32 @@ function MoneyForm({
             />
           </>
         )}
-        <label>
-          <span>Amount ({amountCurrency})</span>
-          <input
-            name="amount"
-            required
-            inputMode="decimal"
-            maxLength={20}
-            defaultValue={entry && amountForInput(entry.amountMinor, initialCurrency)}
-          />
-        </label>
-        {!income && (
-          <details className="quick-options">
-            <summary>Currency · {entryCurrency}</summary>
-            <div className="form">
-              <label>
-                Currency
-                <select
-                  name="currency"
-                  value={entryCurrency}
-                  onChange={(event) => setEntryCurrency(event.target.value)}
-                >
-                  {currencies.map((code) => (
-                    <option key={code}>{code}</option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </details>
-        )}
+        <div className={income ? 'form' : 'money-amount-fields'}>
+          <label>
+            <span>Amount ({amountCurrency})</span>
+            <input
+              name="amount"
+              required
+              inputMode="decimal"
+              maxLength={20}
+              defaultValue={entry && amountForInput(entry.amountMinor, initialCurrency)}
+            />
+          </label>
+          {!income && (
+            <label>
+              Currency
+              <select
+                name="currency"
+                value={entryCurrency}
+                onChange={(event) => setEntryCurrency(event.target.value)}
+              >
+                {currencies.map((code) => (
+                  <option key={code}>{code}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
         {invalid && (
           <p role="alert">Enter a positive amount with valid decimal places for this currency.</p>
         )}

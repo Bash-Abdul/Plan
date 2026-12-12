@@ -83,14 +83,7 @@ export function RecurrenceFields({
           ))}
         </select>
       </label>
-      {compact && frequency !== 'once' ? (
-        <details className="quick-options">
-          <summary>Schedule options</summary>
-          <div className="form">{scheduleOptions}</div>
-        </details>
-      ) : (
-        scheduleOptions
-      )}
+      {scheduleOptions}
       {existingSeries && (
         <small>Repeat and timing changes to an existing series start tomorrow.</small>
       )}
