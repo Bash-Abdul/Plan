@@ -1195,6 +1195,8 @@ test('a morning briefing uses enabled planner domains and reaches each opted-in 
     .filter(({ to, key }) => to === user.email && key.startsWith('assistance/'))
   expect(mail).toHaveLength(1)
   expect(mail[0].html).toContain('On your plan today: 1 task')
+  expect(mail[0].html).toContain('Your morning briefing')
+  expect(mail[0].html).toContain('Manage planner email')
   expect(mail[0].text).toContain('/settings/notifications')
   expect(mail[0].text).not.toContain('Private task title')
   expect(mail[0].text).not.toContain('Private shopping list')

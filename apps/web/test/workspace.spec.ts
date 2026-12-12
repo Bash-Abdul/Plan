@@ -203,6 +203,9 @@ test('persists workspace settings across sessions and isolates account switches'
 
   await page.getByRole('link', { name: 'Profile', exact: true }).click()
   await expect(page.getByText(email, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Resend verification email' }).click()
+  await expect(page.getByText('Verification email requested', { exact: true })).toBeVisible()
+  await expect(page.getByText('Check your inbox and spam folder', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/login$/)
   await page.getByRole('link', { name: 'Create an account' }).click()

@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { Inject, Injectable } from '@nestjs/common'
-import { render } from '@react-email/render'
-import { createElement as element } from 'react'
 import type { Logger } from 'pino'
 import { ENV } from '../config/environment.js'
 import type { Environment } from '../config/environment.js'
@@ -9,27 +7,46 @@ import { failureDiagnostics } from '../http/failure-diagnostics.js'
 import { API_LOGGER } from '../http/request-logging.js'
 import { EmailUnsubscribeService } from './email-unsubscribe.service.js'
 import { EmailTransport } from './email-transport.js'
+import { renderEmail } from './email-template.js'
+
+const unrequestedLinkNote = 'If you didn’t request this, you can safely ignore this email.'
 
 const copy = {
   verify: {
+    section: 'Account security',
     subject: 'Verify your Dayfold email',
-    text: 'Confirm this address for your Dayfold account.',
-    button: 'Verify email',
+    title: 'Confirm your email address',
+    preview: 'Confirm this address for your Dayfold account.',
+    text: 'Confirm this address to use it for Dayfold reminders. Your verification link is valid for one hour.',
+    button: 'Confirm email address',
+    note: unrequestedLinkNote,
   },
   reset: {
+    section: 'Account security',
     subject: 'Reset your Dayfold password',
-    text: 'Use this link within 30 minutes to choose a new password.',
-    button: 'Reset password',
+    title: 'Choose a new password',
+    preview: 'Your password reset link is valid for 30 minutes.',
+    text: 'Use the link below to reset your Dayfold password. It expires in 30 minutes.',
+    button: 'Choose a new password',
+    note: unrequestedLinkNote,
   },
   passwordChanged: {
+    section: 'Account security',
     subject: 'Your Dayfold password changed',
-    text: 'Your password was reset and your previous sessions were signed out. If this wasn’t you, reset your password again and review your email account security.',
-    button: 'Open account settings',
+    title: 'Your password has changed',
+    preview: 'Your previous Dayfold sessions have been signed out.',
+    text: 'Your password was reset and your previous sessions were signed out.',
+    button: 'Review account security',
+    note: 'If you didn’t make this change, reset your Dayfold password and secure your email account.',
   },
   reminder: {
+    section: 'Planner reminder',
     subject: 'A planner reminder from Dayfold',
-    text: 'Open Dayfold to see what you planned.',
-    button: 'Open Dayfold',
+    title: 'A reminder from your planner',
+    preview: 'A reminder you set is due.',
+    text: 'A reminder you set is due. Open Dayfold to see the activity and its details.',
+    button: 'View reminder in Dayfold',
+    note: undefined,
   },
 } as const
 
@@ -53,37 +70,29 @@ export class EmailService {
     key: string,
     unsubscribe?: string,
   ): Promise<string> {
-    const { subject, text, button } = copy[kind]
-    const html = await render(
-      element(
-        'html',
-        { lang: 'en' },
-        element(
-          'body',
-          { style: { margin: '32px', fontFamily: 'Georgia, serif', color: '#352c25' } },
-          element(
-            'main',
-            { style: { background: '#faf1e4', padding: '24px', borderRadius: '16px' } },
-            element('h1', null, subject),
-            element('p', null, text),
-            element('p', null, element('a', { href: url }, button)),
-            kind === 'reminder' || kind === 'passwordChanged'
-              ? null
-              : element('p', null, 'If you did not request this, you can ignore this email.'),
-            unsubscribe
-              ? element('p', null, element('a', { href: unsubscribe }, 'Unsubscribe'))
-              : null,
-          ),
-        ),
-      ),
-    )
+    const { section, subject, title, preview, text, button, note } = copy[kind]
+    const html = await renderEmail({
+      section,
+      title,
+      preview,
+      accent: kind === 'reminder' ? 'planner' : 'account',
+      text,
+      action: { label: button, url },
+      note,
+      footerLinks: unsubscribe ? [{ label: 'Unsubscribe', url: unsubscribe }] : undefined,
+    })
     return this.transport.send({
       to,
       subject,
       html,
       key,
       headers: unsubscribe ? this.unsubscribeHeaders(unsubscribe) : undefined,
-      text: [text, url, ...(unsubscribe ? ['Unsubscribe: ' + unsubscribe] : [])].join('\n\n'),
+      text: [
+        text,
+        ...(note ? [note] : []),
+        url,
+        ...(unsubscribe ? ['Unsubscribe: ' + unsubscribe] : []),
+      ].join('\n\n'),
     })
   }
 
@@ -135,34 +144,18 @@ export class EmailService {
     const url = new URL(this.env.email.webOrigin + path).toString()
     const settings = this.env.email.webOrigin + '/settings/notifications'
     const unsubscribe = this.unsubscribe.url('assistance', deliveryId)
-    const html = await render(
-      element(
-        'html',
-        { lang: 'en' },
-        element(
-          'body',
-          { style: { margin: '32px', fontFamily: 'Georgia, serif', color: '#352c25' } },
-          element(
-            'main',
-            { style: { background: '#faf1e4', padding: '24px', borderRadius: '16px' } },
-            element('h1', null, subject),
-            element(
-              'ul',
-              null,
-              lines.map((line) => element('li', { key: line }, line)),
-            ),
-            element('p', null, element('a', { href: url }, 'Open Dayfold')),
-            element(
-              'p',
-              null,
-              element('a', { href: settings }, 'Manage planner email'),
-              ' · ',
-              element('a', { href: unsubscribe }, 'Unsubscribe'),
-            ),
-          ),
-        ),
-      ),
-    )
+    const html = await renderEmail({
+      section: 'Your planner',
+      title: subject,
+      preview: 'Open Dayfold to see your plan and review what’s coming up.',
+      accent: 'planner',
+      lines,
+      action: { label: 'Open Dayfold', url },
+      footerLinks: [
+        { label: 'Manage planner email', url: settings },
+        { label: 'Unsubscribe', url: unsubscribe },
+      ],
+    })
     return this.transport.send({
       to,
       subject,
