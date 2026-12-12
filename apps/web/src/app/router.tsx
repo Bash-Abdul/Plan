@@ -4,6 +4,7 @@ import type { ComponentType } from 'react'
 import { LoginPage, RegisterPage } from '../features/auth/auth-page'
 import type { ModuleId } from '../features/workspace/workspace-api'
 import { NotFound, RouteFailure } from './feedback'
+import { MyLifeEntry, PlanEntry } from './workspace-sections'
 import {
   AccountGate,
   GuestGate,
@@ -104,6 +105,8 @@ export const router = createBrowserRouter([
               {
                 Component: WorkspaceLayout,
                 children: [
+                  { path: 'plan', Component: PlanEntry },
+                  { path: 'my-life', Component: MyLifeEntry },
                   {
                     path: 'today',
                     ...lazyContent(async () => ({

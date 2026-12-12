@@ -4,12 +4,18 @@ import { ErrorNotice } from '../../app/feedback'
 import { useSavePreferences } from '../workspace/workspace-api'
 import type { PreferenceInput, Theme } from '../workspace/workspace-api'
 import { useWorkspace } from '../workspace/workspace-context'
+import type { Accent } from '../workspace/workspace-context'
 
 const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const themes: Theme[] = ['system', 'light', 'dark']
+const accents = [
+  { id: 'olive', label: 'Olive' },
+  { id: 'slate', label: 'Slate' },
+  { id: 'rose', label: 'Rose' },
+] satisfies { id: Accent; label: string }[]
 
 export function PreferencesPage() {
-  const { account, preferences } = useWorkspace()
+  const { account, preferences, accent, setAccent } = useWorkspace()
   const [edits, setEdits] = useState<Partial<PreferenceInput>>({})
   const draft = { ...preferences, ...edits }
   const [saved, setSaved] = useState(false)
@@ -118,6 +124,24 @@ export function PreferencesPage() {
         {save.error && <ErrorNotice error={save.error} />}
         {saved && <p role="status">Preferences saved.</p>}
       </form>
+      <fieldset className="accent-picker" aria-describedby="accent-preview-note">
+        <legend>Accent colour</legend>
+        <div className="accent-options">
+          {accents.map(({ id, label }) => (
+            <label key={id}>
+              <input
+                type="radio"
+                name="accent"
+                checked={accent === id}
+                onChange={() => setAccent(id)}
+              />
+              <span className="accent-swatch" data-preview={id} aria-hidden="true" />
+              {label}
+            </label>
+          ))}
+        </div>
+        <p id="accent-preview-note">Preview for this visit.</p>
+      </fieldset>
     </section>
   )
 }

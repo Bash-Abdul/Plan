@@ -13,6 +13,28 @@ async function register(page: Page, name: string, email: string): Promise<void> 
   await expect(page.getByRole('heading', { name: 'Make Dayfold yours' })).toBeVisible()
 }
 
+const primaryNav = (page: Page) => page.getByRole('navigation', { name: 'Planner sections' })
+
+async function openModule(page: Page, name: string): Promise<void> {
+  if (name === 'Notes') {
+    await primaryNav(page).getByRole('link', { name, exact: true }).click()
+    return
+  }
+  const inPlan = ['Calendar', 'Agenda', 'Tasks'].includes(name)
+  await primaryNav(page)
+    .getByRole('link', { name: inPlan ? 'Plan' : 'My Life', exact: true })
+    .click()
+  const sections = inPlan
+    ? page.getByRole('navigation', { name: 'Plan sections' })
+    : page.getByRole('main')
+  await sections.getByRole('link', { name, exact: true }).click()
+}
+
+async function openSettings(page: Page): Promise<void> {
+  await page.getByLabel('Account menu', { exact: true }).click()
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+}
+
 test('persists workspace settings across sessions and isolates account switches', async ({
   page,
   browser,
@@ -101,7 +123,11 @@ test('persists workspace settings across sessions and isolates account switches'
   await expect(page).toHaveURL(/\/tasks$/)
   await expect(page.getByRole('heading', { name: 'Tasks is disabled' })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Planner sections' })
-  await expect(nav.getByRole('link')).toHaveText(['Today', 'Self-care', 'Agenda', 'Rules'])
+  await expect(nav.getByRole('link')).toHaveText(['Today', 'Plan', 'My Life'])
+  await expect(nav.getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'location')
+  await expect(
+    page.getByRole('navigation', { name: 'Plan sections' }).getByRole('link'),
+  ).toHaveText(['Agenda'])
 
   await nav.getByRole('link', { name: 'Today' }).click()
   await expect(page.getByRole('heading', { name: 'Daily progress' })).toBeVisible()
@@ -135,11 +161,27 @@ test('persists workspace settings across sessions and isolates account switches'
   await page.goForward()
   await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toBeVisible()
 
-  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  const accountMenu = page.getByLabel('Account menu', { exact: true })
+  await accountMenu.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.account-menu').getByRole('link', { name: 'Profile' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(accountMenu).toBeFocused()
+  await expect(page.locator('.account-menu')).toBeHidden()
+  await openSettings(page)
   await page.getByRole('link', { name: 'Preferences', exact: true }).click()
   await expect(page).toHaveURL(/\/settings\/preferences$/)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Preferences', exact: true })).toBeVisible()
+  await page.getByRole('radio', { name: 'Slate' }).check()
+  await expect(page.locator('html')).toHaveAttribute('data-accent', 'slate')
+  await nav.getByRole('link', { name: 'My Life' }).click()
+  await expect(page.getByRole('heading', { name: 'Wellbeing' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toHaveCount(0)
+  await expect(page.locator('html')).toHaveAttribute('data-accent', 'slate')
+  await page.goBack()
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Olive' })).toBeChecked()
   await page.getByLabel('Timezone').fill('Invalid/Timezone')
   await page.getByRole('button', { name: 'Save preferences' }).click()
   await expect(page.getByRole('alert')).toContainText('Some details are invalid')
@@ -176,6 +218,8 @@ test('persists workspace settings across sessions and isolates account switches'
     await other.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(other.getByLabel('Timezone')).toHaveValue('Europe/London')
     await expect(other.getByLabel('Theme')).toHaveValue('dark')
+    await primaryNav(other).getByRole('link', { name: 'Plan' }).click()
+    await expect(other).toHaveURL(/\/calendar\?view=week$/)
     await expect(other.getByRole('link', { name: 'Agenda', exact: true })).toHaveAttribute(
       'href',
       '/calendar',
@@ -193,7 +237,7 @@ test('persists workspace settings across sessions and isolates account switches'
     await other.getByRole('button', { name: 'Save workspace' }).click()
     await expect(other.getByRole('alert')).toContainText('could not reach the server')
     await expect(other.getByRole('heading', { name: 'Your modules' })).toBeVisible()
-    await expect(other.getByRole('link', { name: 'Tasks', exact: true })).toBeVisible()
+    await expect(other.getByRole('checkbox', { name: 'Tasks', exact: true })).toBeChecked()
     await other.unroute('**/users/me/modules')
     await other.getByRole('button', { name: 'Try again' }).click()
     await expect(other.getByRole('alert')).toHaveCount(0)
@@ -212,7 +256,7 @@ test('persists workspace settings across sessions and isolates account switches'
   await register(page, 'Second account', secondEmail)
   await page.getByRole('button', { name: /^Continue with/ }).click()
   await page.getByRole('button', { name: 'Skip tour' }).click()
-  await expect(page.getByRole('link', { name: 'Calendar', exact: true })).toBeVisible()
+  await expect(nav.getByRole('link')).toHaveText(['Today', 'Plan', 'My Life', 'Notes'])
   await expect(page.getByRole('link', { name: 'Agenda', exact: true })).toHaveCount(0)
   await page.goto('/settings/preferences')
   await expect(page.getByLabel('Timezone')).toHaveValue('UTC')
@@ -221,10 +265,14 @@ test('persists workspace settings across sessions and isolates account switches'
 
   await page.goto('/money')
   await expect(page.getByRole('heading', { name: 'Money', exact: true })).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Money', exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole('navigation', { name: 'My Life sections' })
+      .getByRole('link', { name: 'Money', exact: true }),
+  ).toBeVisible()
 
   await page.route(/\/assets\/Tasks-[^/]+\.js$/, (route) => route.abort())
-  await page.getByRole('link', { name: 'Tasks', exact: true }).click()
+  await openModule(page, 'Tasks')
   await expect(page.getByRole('heading', { name: 'This page could not open' })).toBeVisible()
   await page.unroute(/\/assets\/Tasks-[^/]+\.js$/)
   await page.getByRole('button', { name: 'Reload page' }).click()
@@ -236,7 +284,7 @@ test('persists workspace settings across sessions and isolates account switches'
       body: 'export function Rules() { throw new Error("private render failure") }',
     }),
   )
-  await page.getByRole('link', { name: 'Rules', exact: true }).click()
+  await openModule(page, 'Rules')
   await expect(page.getByRole('heading', { name: 'This page could not open' })).toBeVisible()
   await expect(page.getByText('private render failure')).toHaveCount(0)
   await page.unroute(/\/assets\/Rules-[^/]+\.js$/)
@@ -251,11 +299,15 @@ test('persists workspace settings across sessions and isolates account switches'
   await page.getByRole('button', { name: 'Skip tour' }).click()
   await expect(page.getByRole('heading', { name: 'Your modules' })).toBeVisible()
 
-  for (const width of [1280, 768, 390]) {
+  for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
     )
+    const rows = await nav
+      .getByRole('link')
+      .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().top))
+    expect(new Set(rows).size).toBe(1)
   }
   const cardContrast = await page.evaluate(() => {
     const styles = getComputedStyle(document.documentElement)
@@ -273,7 +325,7 @@ test('persists workspace settings across sessions and isolates account switches'
   expect(cardContrast).toBeGreaterThan(4.5)
   await page.keyboard.press('Tab')
   const tag = await page.evaluate(() => document.activeElement?.tagName)
-  expect(['A', 'BUTTON', 'INPUT', 'SELECT']).toContain(tag)
+  expect(['A', 'BUTTON', 'INPUT', 'SELECT', 'SUMMARY']).toContain(tag)
 
   const storage = await page.evaluate(async () => ({
     local: Object.entries(localStorage),
@@ -341,7 +393,7 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await register(page, 'Planner workflow', email)
   await page.getByRole('button', { name: /^Continue with/ }).click()
   await page.getByRole('button', { name: 'Skip tour' }).click()
-  await page.getByRole('navigation').getByRole('link', { name: 'Tasks', exact: true }).click()
+  await openModule(page, 'Tasks')
   await page.getByRole('button', { name: 'Open task editor', exact: true }).click()
   const add = page.getByRole('dialog', { name: 'Add task' })
   await expect(add.getByLabel('Notes', { exact: true })).toBeVisible()
@@ -375,7 +427,7 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await edit.getByLabel('Name', { exact: true }).fill('Plan a weekend walk')
   await edit.getByRole('button', { name: 'Save task' }).click()
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.getByRole('navigation').getByRole('link', { name: 'Calendar', exact: true }).click()
+  await openModule(page, 'Calendar')
   await page.locator('.calendar-cell .cell-head .active').click()
   await expect(page).toHaveURL(/view=day/)
   const agenda = page.locator('.calendar-agenda')
@@ -407,7 +459,7 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await expect(
     page.getByRole('button', { name: 'Edit Plan a weekend walk', exact: true }),
   ).toHaveCount(0)
-  await page.getByRole('navigation').getByRole('link', { name: 'Self-care', exact: true }).click()
+  await openModule(page, 'Self-care')
   await page.getByRole('button', { name: 'Add routine', exact: true }).click()
   const routine = page.getByRole('dialog', { name: 'Add routine' })
   await routine.getByLabel('Name', { exact: true }).fill('Morning reset')
@@ -465,7 +517,7 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await expect(page.getByText('2 of 2 planned activities complete')).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await openSettings(page)
   await page.getByLabel('Self-care', { exact: true }).uncheck()
   await page.getByRole('button', { name: 'Save workspace' }).click()
   await expect(page.getByText('Workspace saved.')).toBeVisible()
@@ -496,7 +548,7 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await add.getByLabel('Name', { exact: true }).fill('Worker delivery check')
   await add.getByLabel('Date', { exact: true }).fill('')
   await add.getByRole('button', { name: 'Add task', exact: true }).click()
-  await page.getByRole('navigation').getByRole('link', { name: 'Tasks', exact: true }).click()
+  await openModule(page, 'Tasks')
   await page.getByRole('button', { name: 'All', exact: true }).click()
   await page.getByRole('button', { name: 'Edit Worker delivery check', exact: true }).click()
   await edit.getByRole('button', { name: 'Add reminder' }).click()
@@ -573,7 +625,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await register(page, 'Domain workflow', email)
   await page.getByRole('button', { name: /^Continue with/ }).click()
   await page.getByRole('button', { name: 'Skip tour' }).click()
-  await page.getByRole('navigation').getByRole('link', { name: 'Groceries' }).click()
+  await openModule(page, 'Groceries')
   await page.getByRole('button', { name: 'Add shopping list' }).click()
   await page
     .getByRole('dialog', { name: 'Add shopping list' })
@@ -599,7 +651,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
     'aria-pressed',
     'true',
   )
-  await page.getByRole('navigation').getByRole('link', { name: 'Self-care', exact: true }).click()
+  await openModule(page, 'Self-care')
   await page.getByRole('button', { name: 'Products', exact: true }).click()
   await page.getByRole('button', { name: 'Add product', exact: true }).click()
   const product = page.getByRole('dialog', { name: 'Add product' })
@@ -625,7 +677,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
     'true',
   )
   await expect(page.getByText('5 of 8 glasses', { exact: true })).toBeVisible()
-  await page.getByRole('navigation').getByRole('link', { name: 'Fitness' }).click()
+  await openModule(page, 'Fitness')
   await page.getByRole('button', { name: '+ Plan workout', exact: true }).click()
   await page
     .getByRole('dialog', { name: 'Plan workout' })
@@ -638,7 +690,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
     .click()
   await page.getByRole('button', { name: 'Complete Lunch walk' }).click()
   await expect(page.getByText('Logged', { exact: true })).toBeAttached()
-  await page.getByRole('navigation').getByRole('link', { name: 'Calendar', exact: true }).click()
+  await openModule(page, 'Calendar')
   const grid = page.locator('.calendar-grid')
   await expect(grid.getByRole('link', { name: 'Lunch walk', exact: true })).toBeVisible()
   await page.getByText('Calendar filters', { exact: true }).click()
@@ -727,7 +779,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await page.reload()
   await expect(page.getByRole('combobox', { name: 'Assistance level' })).toHaveValue('essential')
 
-  await page.getByRole('navigation').getByRole('link', { name: 'Notebook' }).click()
+  await openModule(page, 'Notes')
   await page.getByRole('button', { name: '+ New notebook' }).click()
   const book = page.getByRole('dialog', { name: 'New notebook' })
   await book.getByLabel('Name', { exact: true }).fill('Ideas')
@@ -757,7 +809,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await page.getByRole('button', { name: 'Clear page search', exact: true }).click()
   await expect(pageSearch).toBeFocused()
   await expect(page.getByRole('button', { name: 'Weekend plans' })).toBeVisible()
-  await page.getByRole('navigation').getByRole('link', { name: 'Money' }).click()
+  await openModule(page, 'Money')
   await page.getByRole('button', { name: 'Add expense', exact: true }).click()
   const expense = page.getByRole('dialog', { name: 'Add expense' })
   await expect(expense.getByRole('combobox', { name: 'Currency' })).toBeVisible()
@@ -825,12 +877,15 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await page.goto('/settings/workspace')
   await page.getByRole('checkbox', { name: 'Fitness', exact: true }).uncheck()
   await page.getByRole('button', { name: 'Save workspace' }).click()
-  await expect(nav.getByRole('link', { name: 'Fitness' })).toHaveCount(0)
+  await nav.getByRole('link', { name: 'My Life' }).click()
+  await expect(
+    page.getByRole('main').getByRole('link', { name: 'Fitness', exact: true }),
+  ).toHaveCount(0)
   await nav.getByRole('link', { name: 'Today' }).click()
   await expect(page.getByRole('heading', { name: 'Trackers' })).toBeVisible()
   await expect(page.getByText('Updated workout')).toHaveCount(0)
 
-  await nav.getByRole('link', { name: 'Tasks', exact: true }).click()
+  await openModule(page, 'Tasks')
   await page.getByLabel('Task name', { exact: true }).fill('Quick appointment')
   await page.getByLabel('Task time (optional)').fill('9:00')
   await page.getByRole('combobox', { name: 'AM or PM' }).selectOption('PM')
@@ -848,7 +903,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await expect(
     page.getByRole('button', { name: 'Carry-over appointment', exact: true }),
   ).toBeVisible()
-  await nav.getByRole('link', { name: 'Calendar', exact: true }).click()
+  await openModule(page, 'Calendar')
   await expect(page.getByRole('heading', { name: 'This month’s highlights' })).toBeVisible()
   expect(
     await page.evaluate(async () => {

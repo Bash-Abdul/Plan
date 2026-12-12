@@ -11,6 +11,7 @@ import './styles/style.css'
 import './styles/dayfold.css'
 import './styles/workspace.css'
 import './styles/planner-layout.css'
+import './styles/v2.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Dayfold root element is missing')

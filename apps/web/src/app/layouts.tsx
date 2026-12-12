@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { LogOut } from 'lucide-react'
 import { Link, Navigate, Outlet, useLocation, useNavigation, useOutletContext } from 'react-router'
@@ -12,16 +12,15 @@ import {
 } from '../features/workspace/workspace-api'
 import type { ModuleId, ModuleSetting, Theme } from '../features/workspace/workspace-api'
 import { WorkspaceContext, useWorkspace } from '../features/workspace/workspace-context'
+import type { Accent } from '../features/workspace/workspace-context'
 import { ErrorNotice, Loading, RequestFailure } from './feedback'
 import { WorkspaceHeader } from './workspace-header'
+import { WorkspaceSectionLinks } from './workspace-sections'
 
 function Brand() {
   return (
     <Link className="brand" to="/" aria-label="Dayfold home">
-      <span className="mark">
-        <img src="/favicon.png" width={33} height={33} alt="" />
-      </span>
-      <span>Dayfold</span>
+      <span>dayfold.</span>
     </Link>
   )
 }
@@ -135,6 +134,13 @@ function useTheme(theme: Theme | undefined): Exclude<Theme, 'system'> {
 function AccountState({ account }: { account: Account }) {
   const preferences = usePreferences(account.id)
   const effectiveTheme = useTheme(preferences.data?.theme)
+  const [accent, setAccent] = useState<Accent>('olive')
+  useEffect(() => {
+    document.documentElement.dataset.accent = accent
+    return () => {
+      delete document.documentElement.dataset.accent
+    }
+  }, [accent])
   if (preferences.isPending) return <Startup />
   if (!preferences.data)
     return (
@@ -148,7 +154,9 @@ function AccountState({ account }: { account: Account }) {
       </div>
     )
   return (
-    <WorkspaceContext.Provider value={{ account, preferences: preferences.data, effectiveTheme }}>
+    <WorkspaceContext.Provider
+      value={{ account, preferences: preferences.data, effectiveTheme, accent, setAccent }}
+    >
       <Outlet />
     </WorkspaceContext.Provider>
   )
@@ -227,6 +235,7 @@ export function WorkspaceLayout() {
                 <RequestFailure error={modules.error} retry={() => void modules.refetch()} />
               </div>
             )}
+            <WorkspaceSectionLinks modules={available ?? []} />
             <Outlet context={modules.data.modules} />
           </>
         )}
