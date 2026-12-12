@@ -49,10 +49,8 @@ export class SeriesService {
   async occurrences(ids: string[], from: string, to: string): Promise<Occurrence[]> {
     requireRange(from, to, 126)
     if (!ids.length) return []
-    const [versions, states] = await Promise.all([
-      this.repository.versions(ids, from, to),
-      this.repository.states(ids, from, to),
-    ])
+    const versions = await this.repository.versions(ids, from, to)
+    const states = await this.repository.states(ids, from, to)
     const stateIndex = new Map(states.map((row) => [row.seriesId + ':' + row.date, row]))
     const output: Occurrence[] = []
     for (const version of versions) {

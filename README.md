@@ -76,3 +76,9 @@ The default development provider delivers no real email. API tests use an isolat
 ### Planner assistance
 
 Use Notifications settings to choose assistance domains, briefing times, quiet hours and opt-in email or browser push. The worker runs scheduled reconciliation and delivery. New accounts begin with Balanced in-app assistance. See the [Stage 4B engineering review](docs/STAGE-4B-ASSISTANCE.md) and [Web Push configuration](docs/design/lld/web-push.md).
+
+## Stage 5A release preparation
+
+Use the [production environment example](apps/api/.env.production.example), [operator runbooks](docs/operations/runbooks.md) and [database procedures](docs/operations/database.md) to prepare an approved staging release. Run `npm run db:deploy` and then `npm run db:prepare:queues` once with release credentials before starting the production API or worker. The [Stage 5A engineering review](docs/STAGE-5A-PRODUCTION-READINESS.md) records local verification and outstanding provider checks.
+
+After building the API, use `TEST_DATABASE_URL` for a separate loopback database and run `bash scripts/verify-browser.sh` for built-app browser workflows. Set `PLAYWRIGHT_BROWSER=firefox` for Firefox. Follow the [browser checklist](docs/operations/browser.md) for accessibility and device verification.

@@ -1,3 +1,4 @@
+import { AssistanceWakeupModule } from '../assistance/assistance-wakeup.module.js'
 import { Module } from '@nestjs/common'
 import { AuthModule } from '../auth/auth.module.js'
 import { DatabaseModule } from '../database/database.module.js'
@@ -9,7 +10,14 @@ import { CalendarRepository } from './calendar.repository.js'
 import { CalendarService } from './calendar.service.js'
 
 @Module({
-  imports: [AuthModule, DatabaseModule, TasksModule, UsersModule, RecurrenceModule],
+  imports: [
+    AuthModule,
+    AssistanceWakeupModule,
+    DatabaseModule,
+    TasksModule,
+    UsersModule,
+    RecurrenceModule,
+  ],
   controllers: [CalendarController],
   providers: [CalendarRepository, CalendarService],
   exports: [CalendarService],

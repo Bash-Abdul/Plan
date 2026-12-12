@@ -7,6 +7,7 @@ import { ENV } from '../config/environment.js'
 import type { Environment } from '../config/environment.js'
 import { failureDiagnostics } from '../http/failure-diagnostics.js'
 import { API_LOGGER } from '../http/request-logging.js'
+import { EmailUnsubscribeService } from './email-unsubscribe.service.js'
 import { EmailTransport } from './email-transport.js'
 
 const copy = {
@@ -42,9 +43,16 @@ export class EmailService {
     @Inject(ENV) private readonly env: Environment,
     @Inject(API_LOGGER) private readonly logger: Logger,
     private readonly transport: EmailTransport,
+    private readonly unsubscribe: EmailUnsubscribeService,
   ) {}
 
-  private async send(kind: EmailKind, to: string, url: string, key: string): Promise<string> {
+  private async send(
+    kind: EmailKind,
+    to: string,
+    url: string,
+    key: string,
+    unsubscribe?: string,
+  ): Promise<string> {
     const { subject, text, button } = copy[kind]
     const html = await render(
       element(
@@ -62,11 +70,21 @@ export class EmailService {
             kind === 'reminder' || kind === 'passwordChanged'
               ? null
               : element('p', null, 'If you did not request this, you can ignore this email.'),
+            unsubscribe
+              ? element('p', null, element('a', { href: unsubscribe }, 'Unsubscribe'))
+              : null,
           ),
         ),
       ),
     )
-    return this.transport.send({ to, subject, html, key, text: text + '\n\n' + url })
+    return this.transport.send({
+      to,
+      subject,
+      html,
+      key,
+      headers: unsubscribe ? this.unsubscribeHeaders(unsubscribe) : undefined,
+      text: [text, url, ...(unsubscribe ? ['Unsubscribe: ' + unsubscribe] : [])].join('\n\n'),
+    })
   }
 
   accountLink(kind: 'verify' | 'reset', to: string, providerUrl: string): void {
@@ -91,7 +109,20 @@ export class EmailService {
   }
 
   reminder(to: string, path: string, deliveryId: string): Promise<string> {
-    return this.send('reminder', to, this.env.email.webOrigin + path, 'reminder/' + deliveryId)
+    return this.send(
+      'reminder',
+      to,
+      this.env.email.webOrigin + path,
+      'reminder/' + deliveryId,
+      this.unsubscribe.url('reminder', deliveryId),
+    )
+  }
+
+  private unsubscribeHeaders(url: string): Record<string, string> {
+    return {
+      'List-Unsubscribe': '<' + url + '>',
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    }
   }
 
   async planner(
@@ -103,6 +134,7 @@ export class EmailService {
   ): Promise<string> {
     const url = new URL(this.env.email.webOrigin + path).toString()
     const settings = this.env.email.webOrigin + '/settings/notifications'
+    const unsubscribe = this.unsubscribe.url('assistance', deliveryId)
     const html = await render(
       element(
         'html',
@@ -123,7 +155,9 @@ export class EmailService {
             element(
               'p',
               null,
-              element('a', { href: settings }, 'Manage or turn off planner email'),
+              element('a', { href: settings }, 'Manage planner email'),
+              ' · ',
+              element('a', { href: unsubscribe }, 'Unsubscribe'),
             ),
           ),
         ),
@@ -136,9 +170,11 @@ export class EmailService {
       text: [
         ...lines,
         'Open Dayfold: ' + url,
-        'Manage or turn off planner email: ' + settings,
+        'Manage planner email: ' + settings,
+        'Unsubscribe: ' + unsubscribe,
       ].join('\n\n'),
       key: 'assistance/' + deliveryId,
+      headers: this.unsubscribeHeaders(unsubscribe),
     })
   }
 

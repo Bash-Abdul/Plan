@@ -28,12 +28,16 @@ Groceries, Self-care activities and check-ins, Fitness, Notebook and Money are n
 
 Unified scheduling, deterministic assistance, briefings, Today insights and opt-in email and Web Push are tracked in the [Stage 4B engineering review](STAGE-4B-ASSISTANCE.md).
 
-## Stage 5 — Production release (not started)
+## Stage 5A — Production readiness
 
-Complete integration testing, accessibility, security, deployment configuration and operational readiness.
+Portable release configuration, security and privacy, database recovery, worker monitoring, accessibility, and release checks are recorded in the [Stage 5A engineering review](STAGE-5A-PRODUCTION-READINESS.md).
+
+## Stage 5B — Approved infrastructure and staged release
+
+Provider approval, staging and production domains, live communications testing, managed database recovery and release approval are separate milestones.
 
 ## Stage 6 — Mobile (not started)
 
 Introduce an Expo/React Native/TypeScript application consuming the existing API.
 
-Stage 4B stops here for review before Stage 5.
+Stage 5A stops for review before provider approval or Stage 5B.

@@ -35,6 +35,20 @@ export class AssistanceDispatchRepository {
     return new Set(rows.map(({ key }) => key))
   }
 
+  async groupReserved(
+    userId: string,
+    channel: Channel,
+    kind: string,
+    dayStart: Date,
+  ): Promise<boolean> {
+    return Boolean(
+      await this.db.persistence.assistanceDispatch.findFirst({
+        where: { userId, channel, key: { startsWith: kind + ':' }, expiresAt: { gt: dayStart } },
+        select: { id: true },
+      }),
+    )
+  }
+
   get(id: string, channel: Channel): Promise<Dispatch | null> {
     return this.db.persistence.assistanceDispatch.findUnique({
       where: { id, channel },

@@ -8,10 +8,9 @@ import type { Environment } from '../config/environment.js'
 import { Database } from '../database/database.service.js'
 import { failureDiagnostics } from '../http/failure-diagnostics.js'
 import { API_LOGGER } from '../http/request-logging.js'
+import { provisionQueues } from './queue-provisioning.js'
 import { JOBS, validJobPayload } from './job-payloads.js'
 import type { JobName, JobPayloads } from './job-payloads.js'
-
-const FAILED_QUEUE = 'dayfold-failed'
 
 @Injectable()
 export class JobQueue implements OnModuleInit, BeforeApplicationShutdown {
@@ -22,24 +21,24 @@ export class JobQueue implements OnModuleInit, BeforeApplicationShutdown {
     @Inject(API_LOGGER) private readonly logger: Logger,
     private readonly database: Database,
   ) {
-    this.boss = new PgBoss({ connectionString: env.databaseUrl, max: 4 })
+    this.boss = new PgBoss({
+      connectionString: env.databaseUrl,
+      max: env.queuePoolMax,
+      migrate: env.mode !== 'production',
+      createSchema: env.mode !== 'production',
+    })
     this.boss.on('error', (error) => logger.error(failureDiagnostics(error), 'Job queue error'))
   }
 
   async onModuleInit(): Promise<void> {
     try {
       await this.boss.start()
-      await this.boss.createQueue(FAILED_QUEUE, { retryLimit: 0, retentionSeconds: 604_800 })
-      for (const name of JOBS) {
-        await this.boss.createQueue(name, {
-          expireInSeconds: 60,
-          retryLimit: 4,
-          retryDelay: 10,
-          retryBackoff: true,
-          retryDelayMax: 300,
-          deadLetter: FAILED_QUEUE,
-          retentionSeconds: 604_800,
-        })
+      if (this.env.mode === 'production') {
+        const queues = new Set((await this.boss.getQueues()).map(({ name }) => name))
+        if (!JOBS.every((name) => queues.has(name)) || !queues.has('dayfold-failed'))
+          throw new Error('Run the queue release step before starting the application')
+      } else {
+        await provisionQueues(this.boss, this.env.queueRetentionSeconds)
       }
     } catch (error) {
       await this.boss.stop({ graceful: false })
@@ -50,7 +49,16 @@ export class JobQueue implements OnModuleInit, BeforeApplicationShutdown {
   send<N extends JobName>(
     name: N,
     data: JobPayloads[N],
-    options: Pick<SendOptions, 'id' | 'startAfter' | 'retryLimit' | 'retryDelay'> = {},
+    options: Pick<
+      SendOptions,
+      | 'id'
+      | 'startAfter'
+      | 'retryLimit'
+      | 'retryDelay'
+      | 'singletonKey'
+      | 'singletonSeconds'
+      | 'singletonNextSlot'
+    > = {},
   ): Promise<string | null> {
     if (!validJobPayload(name, data)) throw new Error('Invalid job payload')
     return this.boss.send(name, data, { ...options, db: fromPrisma(this.database.persistence) })
@@ -73,14 +81,20 @@ export class JobQueue implements OnModuleInit, BeforeApplicationShutdown {
       },
       async ([job]) => {
         if (!job) return
-        const fields = { jobId: job.id, queue: name }
+        const started = Date.now()
+        const fields = {
+          jobId: job.id,
+          queue: name,
+          attempt: job.retryCount + 1,
+          readyDelayMs: Math.max(0, started - job.startAfter.getTime()),
+        }
         if (!validJobPayload(name, job.data)) {
           this.logger.warn(fields, 'Invalid job payload')
           throw new Error('Invalid job payload')
         }
         try {
           await handler(job.data, job.retryCount >= job.retryLimit)
-          this.logger.info(fields, 'Job completed')
+          this.logger.info({ ...fields, durationMs: Date.now() - started }, 'Job completed')
         } catch (error) {
           this.logger.error({ ...fields, ...failureDiagnostics(error) }, 'Job attempt failed')
           // pg-boss stores thrown errors. Never attach provider or database exception data to jobs.
@@ -93,6 +107,32 @@ export class JobQueue implements OnModuleInit, BeforeApplicationShutdown {
 
   async jobState(name: JobName, id: string): Promise<string | null> {
     return (await this.boss.getJobById(name, id))?.state ?? null
+  }
+
+  async healthSnapshot(): Promise<
+    {
+      queue: string
+      ready: number
+      deferred: number
+      active: number
+      failed: number
+      oldestReadySeconds: number | null
+    }[]
+  > {
+    const metrics = []
+    for (const queue of [...JOBS, 'dayfold-failed']) {
+      const [stats] = await this.boss.getQueueStats(queue, { limit: 1, force: true })
+      if (!stats) continue
+      metrics.push({
+        queue,
+        ready: stats.readyCount,
+        deferred: stats.deferredCount,
+        active: stats.activeCount,
+        failed: stats.failedCount,
+        oldestReadySeconds: stats.readyOldestSeconds,
+      })
+    }
+    return metrics
   }
 
   async scheduleSweep(): Promise<void> {

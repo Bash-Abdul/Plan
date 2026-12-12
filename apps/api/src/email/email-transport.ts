@@ -1,3 +1,5 @@
+import type { Logger } from 'pino'
+import { API_LOGGER } from '../http/request-logging.js'
 import { Inject, Injectable } from '@nestjs/common'
 import { Resend } from 'resend'
 import { ENV } from '../config/environment.js'
@@ -9,6 +11,7 @@ export interface EmailMessage {
   html: string
   text: string
   key: string
+  headers?: Record<string, string>
 }
 
 export class ProviderError extends Error {
@@ -22,7 +25,10 @@ export class EmailTransport {
   private readonly client: Resend | null
   private readonly captured: EmailMessage[] = []
 
-  constructor(@Inject(ENV) private readonly env: Environment) {
+  constructor(
+    @Inject(ENV) private readonly env: Environment,
+    @Inject(API_LOGGER) private readonly logger: Logger,
+  ) {
     this.client = env.email.provider === 'resend' ? new Resend(env.email.key) : null
   }
 
@@ -34,6 +40,7 @@ export class EmailTransport {
       }
       return 'captured:' + message.key
     }
+    const started = Date.now()
     const result = await this.client.emails.send(
       {
         from: this.env.email.from,
@@ -41,13 +48,27 @@ export class EmailTransport {
         subject: message.subject,
         html: message.html,
         text: message.text,
+        headers: message.headers,
       },
       { idempotencyKey: message.key },
     )
     if (result.error) {
       const status = result.error.statusCode
-      throw new ProviderError(!status || status >= 500 || status === 429 || status === 409)
+      const retryable = !status || status >= 500 || status === 429 || status === 409
+      this.logger.warn(
+        {
+          provider: 'email',
+          outcome: retryable ? 'retryable' : 'rejected',
+          durationMs: Date.now() - started,
+        },
+        'Email provider response',
+      )
+      throw new ProviderError(retryable)
     }
+    this.logger.info(
+      { provider: 'email', outcome: 'accepted', durationMs: Date.now() - started },
+      'Email provider response',
+    )
     return result.data.id
   }
 

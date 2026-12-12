@@ -24,6 +24,7 @@ import { TaskEditor } from '../tasks/task-editor'
 import { TaskRow } from '../tasks/task-row'
 import { useModules } from '../workspace/workspace-api'
 import { useWorkspace } from '../workspace/workspace-context'
+import { AssistanceIntroduction } from '../assistance/assistance-introduction'
 import { TodayInsights } from './today-insights'
 import { TodayReminders } from './today-reminders'
 import './today.css'
@@ -292,6 +293,7 @@ export function Today() {
         </div>
       </section>
       <PlannerWeek {...date} />
+      {date.day === date.today && <AssistanceIntroduction />}
       {date.day === date.today && <TodayInsights />}
       {query.isFetching && !data && <Loading label="Loading your day…" />}
       {query.error &&

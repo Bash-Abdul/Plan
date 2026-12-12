@@ -19,3 +19,7 @@ sequenceDiagram
         Auth->>Auth: Spend token and revoke sessions
     end
 ```
+
+## Unsubscribe and signed outcomes
+
+Manual reminder email and automatic assistance email have separate scopes. The delivery-backed signed link supports a GET confirmation page and a bounded POST with the one-click unsubscribe field. Account verification and password recovery remain independent. Automatic assistance records provider acceptance and consumes the same signed callback ledger as manual reminders. Unsubscribe links depend on the delivery record and signing key lifetime.

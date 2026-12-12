@@ -3,7 +3,7 @@ import type { Response } from 'express'
 
 const WINDOW_MS = 60_000
 const MAX_KEYS = 20_000
-const LIMITS = { read: 240, write: 90, reminder: 12, inbox: 120 } as const
+const LIMITS = { read: 240, write: 90, reminder: 12, inbox: 120, accountData: 8 } as const
 export type AccountPolicy = keyof typeof LIMITS
 
 @Injectable()

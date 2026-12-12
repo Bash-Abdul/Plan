@@ -1,0 +1,79 @@
+name: Dayfold verification
+
+on:
+  pull_request:
+  push:
+    branches: [main, test, 'stage-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verification-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: dayfold
+          POSTGRES_PASSWORD: ephemeral-ci-only
+          POSTGRES_DB: dayfold_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dayfold -d dayfold_ci_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://dayfold:ephemeral-ci-only@127.0.0.1:5432/dayfold_ci_test
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run check
+      - run: npm run build
+      - name: Build the API and worker runtime image
+        run: docker build --tag dayfold-api:ci .
+      - name: Apply migrations to the CI database
+        run: DATABASE_URL="$TEST_DATABASE_URL" npm run db:deploy
+      - name: API tests
+        run: env -u DATABASE_URL NODE_OPTIONS=--trace-deprecation npm test
+      - run: npx --no-install playwright install --with-deps chromium firefox
+      - name: Chromium workflows
+        run: bash scripts/verify-browser.sh
+      - name: Firefox workflows
+        env:
+          PLAYWRIGHT_BROWSER: firefox
+        run: bash scripts/verify-browser.sh
+      - name: Record the full dependency audit
+        if: always()
+        run: |
+          npm audit --json > dependency-audit.json || test "$?" -eq 1
+          node -e 'if (!require("./dependency-audit.json").metadata?.vulnerabilities) process.exit(1)'
+      - name: Enforce the production dependency audit
+        if: always()
+        run: npm audit --omit=dev --audit-level=moderate
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: verification-diagnostics
+          path: |
+            dependency-audit.json
+            apps/web/test-results/
+          retention-days: 7

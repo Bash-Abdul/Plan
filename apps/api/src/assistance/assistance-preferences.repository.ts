@@ -21,6 +21,7 @@ const fields = {
   inApp: true,
   email: true,
   emailBriefings: true,
+  detailedEmailBriefings: true,
   emailDeadlines: true,
   emailPayments: true,
   push: true,
@@ -51,6 +52,13 @@ export class AssistancePreferencesRepository {
       select: fields,
     })
     return row && view(row)
+  }
+
+  async dismissIntroduction(userId: string, settings: AssistancePreferences): Promise<void> {
+    await this.db.persistence.assistancePreference.createMany({
+      data: { userId, ...settings },
+      skipDuplicates: true,
+    })
   }
 
   async save(userId: string, preferences: AssistancePreferences): Promise<AssistancePreferences> {

@@ -22,3 +22,119 @@ flowchart LR
 The assistance service reads canonical schedule and owner-domain summaries. It exposes transient insights for Today and uses existing worker infrastructure for scheduled, independently consented delivery channels. Each channel has an idempotent reservation keyed to the underlying policy occurrence.
 
 Browser Web Push uses the assistance dispatch ledger and a dedicated transport. Devices belong to accounts. An encrypted opaque dispatch opens a canonical planner route only after an authenticated browser check. The persistent inbox and its existing polling remain independent.
+
+## Proposed production boundary
+
+Host immutable Vite artifacts with an SPA fallback. The browser loads them from the app origin and calls the API origin with credentials. Both origins use HTTPS under the same registrable domain. Trust only explicitly configured web origins. The API and worker connect directly to the same managed PostgreSQL instance over a private network with separate runtime grants. The queue shares the database with the application. The worker uses Resend and Web Push endpoints for delivery. Resend callbacks reach the API through the signed webhook route. Logs, health checks and managed metrics feed an operator dashboard. GitHub Actions verifies the artifact. An authorised operator handles release, backup and restore. [Proposed topology](../adr/0007-portable-production-topology.md) · [Operations](../operations/runbooks.md)
+
+### Production sign-in
+
+```mermaid
+sequenceDiagram
+  Browser->>Static host: Load login application over HTTPS
+  Browser->>API: Credentialed sign-in from trusted origin
+  API->>PostgreSQL: Better Auth verifies credentials and creates session
+  API-->>Browser: Secure HttpOnly session cookie
+```
+
+### Authenticated API read
+
+```mermaid
+sequenceDiagram
+  Browser->>Controller: Request with session and expected account
+  Controller->>Better Auth: Validate session and account precondition
+  Controller->>Service: Pass authenticated owner and validated inputs
+  Service->>Repository: Read owned records
+  Repository->>PostgreSQL: Parameterised owner-scoped query
+  Controller-->>Browser: Domain response or correlated safe error
+```
+
+### Task write with assistance wake-up
+
+```mermaid
+sequenceDiagram
+  Browser->>API: Create or update a task with a deadline
+  API->>PostgreSQL: Begin transaction and persist owned task
+  API->>PostgreSQL: Enqueue debounced evaluation when eligible
+  PostgreSQL-->>API: Commit record and queue job together
+  API-->>Browser: Return the task
+```
+
+### Automatic assistance
+
+```mermaid
+sequenceDiagram
+  Worker->>PostgreSQL: Claim evaluation and read current planner projections
+  Worker->>PostgreSQL: Persist inbox entry and reserve permitted dispatches
+  Worker->>PostgreSQL: Claim channel job and recheck consent and expiry
+  Worker->>Provider: Attempt approved channel delivery
+  Worker->>PostgreSQL: Persist safe outcome
+```
+
+### Email failure and retry
+
+```mermaid
+sequenceDiagram
+  Worker->>Resend: Send with stable idempotency key
+  Resend-->>Worker: Transient failure
+  Worker->>PostgreSQL: Leave job retryable with backoff
+  Worker->>PostgreSQL: Recheck source and consent on retry
+  Worker->>Resend: Retry with original idempotency key
+  Resend->>API: Send signed status event
+  API->>PostgreSQL: Idempotently reconcile delivery ledger
+```
+
+### Partial Web Push delivery
+
+```mermaid
+sequenceDiagram
+  Worker->>Push endpoints: Attempt eligible devices
+  Push endpoints-->>Worker: First accepted, second unavailable
+  Worker->>PostgreSQL: Record the successful device receipt
+  Worker->>PostgreSQL: On retry skip completed and removed devices
+  Worker->>Push endpoints: Retry remaining active endpoint
+```
+
+### Account deletion with pending jobs
+
+```mermaid
+sequenceDiagram
+  Browser->>API: Confirm deletion with current password
+  API->>PostgreSQL: Lock account and remove pending jobs and owned data
+  PostgreSQL-->>API: Commit cascading deletes
+  API-->>Browser: Clear session and return completion
+  Worker->>PostgreSQL: Recheck owner before delivery
+  PostgreSQL-->>Worker: Owner removed, suppress pending send
+```
+
+### Worker recovery
+
+```mermaid
+sequenceDiagram
+  Worker->>PostgreSQL: Resume receiver after restart
+  Worker->>PostgreSQL: Claim ready work and reconcile missed candidates
+  Worker->>PostgreSQL: Skip expired, resolved or already reserved work
+  Worker->>Provider: Resume permitted, current deliveries
+```
+
+### Release and migration
+
+```mermaid
+sequenceDiagram
+  CI->>Artifacts: Verify and build from one revision
+  Operator->>PostgreSQL: Confirm recovery point and apply migrations and queue provisioning
+  Operator->>API: Start revision and verify readiness
+  Operator->>Worker: Start revision and verify queue health
+  Operator->>Static host: Publish verified frontend
+```
+
+### Restore and reconciliation
+
+```mermaid
+sequenceDiagram
+  Operator->>Backups: Select and validate recovery point
+  Backups->>Isolated PostgreSQL: Restore and compare canonical records
+  Operator->>Isolated worker: Use capture-only transport
+  Isolated worker->>Isolated PostgreSQL: Reconcile age, source and queue state
+  Operator->>Production ingress: Approve only after restore checks
+```

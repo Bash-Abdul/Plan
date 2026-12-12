@@ -35,3 +35,7 @@ Disabling a module hides it from navigation and excludes its records from visibl
 Onboarding saves module choices before offering a skippable mascot-led tour. The tour introduces Today and the enabled modules with examples. Existing accounts can replay it from Workspace Settings. Onboarding and workspace settings apply the saved order and labels to navigation and handle direct links to disabled modules. Today excludes disabled sources from its schedules, summaries and progress calculations.
 
 Today surfaces a short list of unresolved conditions such as overdue tasks, upcoming payments and scheduling conflicts. Assistance preferences control which planner domains, briefings and channels are eligible. Browser alerts use generic copy, and turning an assistance channel off leaves manual reminder settings separate.
+
+## Account data and communication preferences
+
+Users can download an account-scoped JSON archive or delete their account from Profile after confirming their password. Today introduces assistance to existing accounts that have yet to choose it. Assistance stays disabled for those accounts until enabled. Private aggregate email summaries are the default. Users can opt into more detailed briefings or unsubscribe from the corresponding planner email category without signing in.

@@ -3,7 +3,7 @@ import { loadEnvironment } from '../dist/config/environment.js'
 
 const env = {
   NODE_ENV: 'test',
-  DATABASE_URL: 'postgresql://localhost/dayfold_test',
+  DATABASE_URL: 'postgresql://dayfold@localhost/dayfold_test',
   BETTER_AUTH_URL: 'http://localhost:3000',
   BETTER_AUTH_SECRET: 'example-test-secret-with-at-least-32-characters',
   WEB_ORIGINS: 'http://localhost:5173',
@@ -53,6 +53,7 @@ test('accepts exact production HTTPS origins and deduplicates them', () => {
     BETTER_AUTH_URL: 'https://api.example.com',
     WEB_ORIGINS: 'https://web.example.com, https://api.example.com',
     RESEND_API_KEY: 're_fake_test_key',
+    RESEND_WEBHOOK_SECRET: 'whsec_fake',
     EMAIL_FROM: 'Dayfold <test@example.invalid>',
   })
   expect(config.trustedOrigins).toEqual(['https://api.example.com', 'https://web.example.com'])
@@ -90,4 +91,30 @@ test('optional Web Push configuration requires a matching VAPID pair', () => {
   expect(() =>
     loadEnvironment({ ...env, ...pushEnv, WEB_PUSH_PRIVATE_KEY: 'A'.repeat(43) }),
   ).toThrow('valid VAPID key pair')
+})
+
+test('production requires email webhook verification and explicit connection identity', () => {
+  const production = {
+    ...env,
+    NODE_ENV: 'production',
+    BETTER_AUTH_URL: 'https://api.example.com',
+    WEB_ORIGINS: 'https://web.example.com',
+    RESEND_API_KEY: 're_test_fixture',
+    EMAIL_FROM: 'Dayfold <sender@example.invalid>',
+  }
+  expect(() => loadEnvironment(production)).toThrow('RESEND_WEBHOOK_SECRET')
+  const valid = { ...production, RESEND_WEBHOOK_SECRET: 'whsec_valid' }
+  expect(loadEnvironment(valid)).toMatchObject({
+    databasePoolMax: 8,
+    queuePoolMax: 4,
+    queueRetentionSeconds: 604800,
+  })
+  expect(() =>
+    loadEnvironment({ ...valid, DATABASE_URL: 'postgresql://db.example.com/dayfold' }),
+  ).toThrow('runtime role')
+  expect(() => loadEnvironment({ ...valid, DATABASE_POOL_MAX: '0' })).toThrow('DATABASE_POOL_MAX')
+  expect(() => loadEnvironment({ ...valid, QUEUE_POOL_MAX: '400' })).toThrow('QUEUE_POOL_MAX')
+  expect(() => loadEnvironment({ ...valid, QUEUE_RETENTION_SECONDS: '15' })).toThrow(
+    'QUEUE_RETENTION_SECONDS',
+  )
 })

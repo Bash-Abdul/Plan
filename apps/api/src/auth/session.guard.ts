@@ -41,13 +41,16 @@ export class SessionGuard implements CanActivate {
     const isRead = request.method === 'GET' || request.method === 'HEAD'
     const path = request.path
     const policy =
-      request.method === 'POST' && path === '/' + API_PREFIX + '/reminders'
-        ? 'reminder'
-        : path.startsWith('/' + API_PREFIX + '/notifications')
-          ? 'inbox'
-          : isRead
-            ? 'read'
-            : 'write'
+      path === '/' + API_PREFIX + '/users/me/account' ||
+      path === '/' + API_PREFIX + '/users/me/export'
+        ? 'accountData'
+        : request.method === 'POST' && path === '/' + API_PREFIX + '/reminders'
+          ? 'reminder'
+          : path.startsWith('/' + API_PREFIX + '/notifications')
+            ? 'inbox'
+            : isRead
+              ? 'read'
+              : 'write'
     this.limits.enforce(id, policy, context.switchToHttp().getResponse<Response>())
     request.identity = { id, name, email, emailVerified }
     return true

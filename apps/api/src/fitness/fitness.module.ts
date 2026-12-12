@@ -1,3 +1,4 @@
+import { AssistanceWakeupModule } from '../assistance/assistance-wakeup.module.js'
 import { Module } from '@nestjs/common'
 import { AuthModule } from '../auth/auth.module.js'
 import { DatabaseModule } from '../database/database.module.js'
@@ -6,7 +7,7 @@ import { FitnessRepository } from './fitness.repository.js'
 import { FitnessService } from './fitness.service.js'
 
 @Module({
-  imports: [AuthModule, DatabaseModule],
+  imports: [AuthModule, AssistanceWakeupModule, DatabaseModule],
   controllers: [FitnessController],
   providers: [FitnessRepository, FitnessService],
   exports: [FitnessService],

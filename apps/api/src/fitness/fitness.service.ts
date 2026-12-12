@@ -1,3 +1,4 @@
+import { AssistanceWakeupService } from '../assistance/assistance-wakeup.service.js'
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { requireDate, requiredText, requireRange } from '../planner/dates.js'
 import type { MeasurementInput, WriteWorkout } from './fitness.dto.js'
@@ -23,7 +24,10 @@ function normalize(input: WriteWorkout): Workout {
 
 @Injectable()
 export class FitnessService {
-  constructor(private readonly repository: FitnessRepository) {}
+  constructor(
+    private readonly repository: FitnessRepository,
+    private readonly wakeup: AssistanceWakeupService,
+  ) {}
 
   period(userId: string, from: string, to: string): Promise<TrainingPeriod> {
     requireRange(from, to, 31)
@@ -51,12 +55,21 @@ export class FitnessService {
   }
 
   create(userId: string, input: WriteWorkout): Promise<WorkoutPlan> {
-    return this.repository.createPlan(userId, normalize(input))
+    const plan = normalize(input)
+    return this.repository.atomically(async () => {
+      const created = await this.repository.createPlan(userId, plan)
+      if (plan.time) await this.wakeup.changed(userId, 'fitness')
+      return created
+    })
   }
 
   async replace(userId: string, id: string, input: WriteWorkout): Promise<void> {
-    if (!(await this.repository.editPlan(userId, id, normalize(input))))
-      throw new NotFoundException('Workout plan not found')
+    const plan = normalize(input)
+    await this.repository.atomically(async () => {
+      if (!(await this.repository.editPlan(userId, id, plan)))
+        throw new NotFoundException('Workout plan not found')
+      if (plan.time) await this.wakeup.changed(userId, 'fitness')
+    })
   }
 
   async remove(userId: string, id: string): Promise<void> {

@@ -20,3 +20,7 @@ sequenceDiagram
         Worker->>PG: Mark cancelled and acknowledge
     end
 ```
+
+## Deployment and telemetry
+
+The release process applies application migrations and provisions pg-boss before starting the API or worker. Queue policies have a bounded retry budget, exponential backoff, expiry and a dead-letter queue. Job handlers recheck durable eligibility, and interruption can cause retries. A provider acceptance before outcome persistence can leave a delivery ambiguous. Stable idempotency keys and per-device receipts limit duplicate delivery across retries. A loopback worker probe and structured queue samples expose readiness, job age, timings and outcomes. [Operator thresholds](../../operations/runbooks.md)

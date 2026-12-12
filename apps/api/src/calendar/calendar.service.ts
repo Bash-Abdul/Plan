@@ -1,3 +1,4 @@
+import { AssistanceWakeupService } from '../assistance/assistance-wakeup.service.js'
 import {
   BadRequestException,
   ConflictException,
@@ -128,6 +129,7 @@ function applyOccurrence(event: CalendarEvent, occurrence: Occurrence): Calendar
 @Injectable()
 export class CalendarService {
   constructor(
+    private readonly wakeup: AssistanceWakeupService,
     private readonly repository: CalendarRepository,
     private readonly users: UsersService,
     private readonly tasks: TasksService,
@@ -239,7 +241,9 @@ export class CalendarService {
         input.repeat && input.repeat.frequency !== 'once'
           ? await this.series.create(userId, eventPlan(event, input.repeat))
           : undefined
-      return project(await this.repository.create(userId, { ...event, seriesId }), timezone)
+      const created = await this.repository.create(userId, { ...event, seriesId })
+      if (event.startsAt) await this.wakeup.changed(userId, 'calendar')
+      return project(created, timezone)
     })
   }
 
@@ -249,6 +253,7 @@ export class CalendarService {
     return this.repository.atomically(async () => {
       if (!(await this.repository.lock(userId, id))) throw new NotFoundException('Event not found')
       const previous = await this.get(userId, id)
+      if (event.startsAt) await this.wakeup.changed(userId, 'calendar')
       if (previous.retired) throw new ConflictException('This series has ended')
       if (previous.seriesId) {
         const effectiveOn = shiftDate(localDate(previous.timezone ?? timezone), 1)

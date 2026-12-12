@@ -1,6 +1,6 @@
 # Dayfold agent instructions
 
-Read README.md and docs/{PRODUCT,ARCHITECTURE,ROADMAP,STAGE-1,STAGE-2,STAGE-3A,STAGE-3B,STAGE-3C,STAGE-4}.md before substantive changes. This repository is an npm workspaces monorepo. Install from the root with npm ci; use the root package-lock.json. Web lives in apps/web and builds independently. Do not edit generated dist or node_modules.
+Read README.md and docs/{PRODUCT,ARCHITECTURE,ROADMAP,STAGE-1,STAGE-2,STAGE-3A,STAGE-3B,STAGE-3C,STAGE-4,STAGE-4B-ASSISTANCE}.md before substantive changes. This repository is an npm workspaces monorepo. Install from the root with npm ci; use the root package-lock.json. Web lives in apps/web and builds independently. Do not edit generated dist or node_modules.
 
 Preserve the existing design, typography, colours, mascot, layouts, user experience and functionality. Do not substitute a generic dashboard or add product features during foundation work. Make incremental, reviewable changes; ask before significant behaviour changes or irreversible architecture decisions.
 
@@ -10,7 +10,7 @@ Leave any legacy LocalStorage payload under dayfold-planner-v2 untouched. Readin
 
 Run npm run check and npm run build from the root after changes. Verify npm ci after dependency/workspace changes. Verify development startup after config changes. For UI/state/persistence changes, exercise relevant browser workflows and reload persistence, and record what could not be checked. Add meaningful regression tests when risk warrants them; do not add tests that merely mirror implementation. Document existing failures before making changes and keep docs consistent with observed results. Never claim unperformed verification.
 
-The authorised work includes Stage 4B and stops before Stage 5. Use the independently deployable NestJS API under apps/api with Prisma 7, PostgreSQL and Better Auth. Run database tests only with a separate local test database. Do not share Prisma persistence models with clients. Use TanStack Query for frontend server state. Reuse the PostgreSQL-backed queue and independent worker for reminder and assistance delivery. Avoid microservices, Redis, event buses and speculative packages.
+The authorised work includes Stage 5A and stops for review before provider approval or Stage 5B. Use the independently deployable NestJS API under apps/api with Prisma 7, PostgreSQL and Better Auth. Run database tests only with a separate local test database. Do not share Prisma persistence models with clients. Use TanStack Query for frontend server state. Reuse the PostgreSQL-backed queue and independent worker for reminder and assistance delivery. Avoid microservices, Redis, event buses and speculative packages.
 
 Today is permanent. Module visibility, ordering and labels are account preferences keyed by stable IDs. Keep NestJS modules static and domain records in their respective domains. Always enforce backend ownership. Disabling a module must preserve its records and completion history. Filter Today schedules, summaries and completion counts by enabled modules. Review reminder delivery and historical reporting semantics before implementing them.
 
@@ -36,3 +36,7 @@ Today is permanent. Module visibility, ordering and labels are account preferenc
 Keep Notebook documents in the validated rich-text format with revision-checked writes. Store Money in integer minor units with an explicit currency on every amount. Keep unrelated domain history and the legacy payload intact when schedules, module visibility or workspace preferences change.
 
 Use canonical planner projections for assistance. Keep provider jobs limited to opaque owner or dispatch identifiers. Preserve explicit channel consent, expiry and current ownership checks. Service workers may manage browser push subscriptions and generic notifications without caching planner data.
+
+## Release verification
+
+Use separate release credentials for Prisma migrations and queue provisioning. Keep the production API and worker independently deployable. Verify both against an isolated local database, run browser workflows on built assets with capture delivery, and record provider checks as pending until authorised staging verification. See the [Stage 5A engineering review](docs/STAGE-5A-PRODUCTION-READINESS.md).

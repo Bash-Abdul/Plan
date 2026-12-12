@@ -12,7 +12,8 @@
     "test": "npm run build && node --experimental-vm-modules test/run.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "db:prepare:queues": "node dist/jobs/setup.js"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",

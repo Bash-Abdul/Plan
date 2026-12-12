@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Put, UseGuards } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  UseGuards,
+} from '@nestjs/common'
 import { CurrentUser } from '../auth/current-user.decorator.js'
 import type { Identity } from '../auth/auth.types.js'
 import { SessionGuard } from '../auth/session.guard.js'
@@ -27,6 +38,17 @@ export class AssistanceController {
     @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<{ href: string }> {
     return this.assistance.pushNotice(user.id, id)
+  }
+
+  @Get('introduction')
+  introduction(@CurrentUser() user: Identity): Promise<{ show: boolean }> {
+    return this.preferences.introduction(user.id)
+  }
+
+  @Post('introduction/dismiss')
+  @HttpCode(204)
+  dismissIntroduction(@CurrentUser() user: Identity): Promise<void> {
+    return this.preferences.dismissIntroduction(user.id)
   }
 
   @Get('preferences')

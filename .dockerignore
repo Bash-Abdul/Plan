@@ -1,0 +1,11 @@
+.git
+.agents
+.codex
+apps/api/src/generated
+**/node_modules
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*

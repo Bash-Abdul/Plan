@@ -1,3 +1,5 @@
+import type { Logger } from 'pino'
+import { API_LOGGER } from '../http/request-logging.js'
 import { createHash, ECDH } from 'node:crypto'
 import {
   BadRequestException,
@@ -60,6 +62,7 @@ function validateDeviceKeys(auth: string, p256dh: string): void {
 export class PushService {
   constructor(
     @Inject(ENV) private readonly env: Environment,
+    @Inject(API_LOGGER) private readonly logger: Logger,
     private readonly repository: PushRepository,
     private readonly transport: PushTransport,
   ) {}
@@ -129,6 +132,9 @@ export class PushService {
         return result
       }),
     )
+    const counts = { accepted: 0, invalid: 0, rejected: 0, retry: 0 }
+    for (const outcome of outcomes) counts[outcome] += 1
+    this.logger.info({ provider: 'push', ...counts }, 'Push device outcomes')
     if (outcomes.includes('retry')) throw new Error('Browser push provider temporarily unavailable')
   }
 }

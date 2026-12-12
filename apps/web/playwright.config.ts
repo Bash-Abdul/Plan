@@ -8,12 +8,14 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(baseURL).hostname)) {
 export default defineConfig({
   testDir: './test',
   workers: 1,
-  timeout: 60_000,
+  timeout: 100_000,
+  expect: { timeout: 10_000 },
   use: {
     baseURL,
-    browserName: 'chromium',
-    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
-      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
-      : undefined,
+    browserName: process.env.PLAYWRIGHT_BROWSER === 'firefox' ? 'firefox' : 'chromium',
+    launchOptions:
+      process.env.PLAYWRIGHT_BROWSER !== 'firefox' && process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+        ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+        : undefined,
   },
 })

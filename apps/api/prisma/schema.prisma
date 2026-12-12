@@ -618,6 +618,7 @@ model AssistancePreference {
   inApp      Boolean @default(true)
   email      Boolean @default(false)
   emailBriefings Boolean @default(true)
+  detailedEmailBriefings Boolean @default(false)
   emailDeadlines Boolean @default(true)
   emailPayments Boolean @default(true)
   push       Boolean @default(false)
@@ -634,6 +635,9 @@ model AssistanceDispatch {
   channel    String @db.VarChar(5)
   expiresAt  DateTime @db.Timestamptz(3)
   finishedAt DateTime? @db.Timestamptz(3)
+  emailProviderId String? @unique
+  emailState EmailDeliveryState?
+  emailEventAt DateTime? @db.Timestamptz(3)
   pushReceipts PushReceipt[]
 
   @@unique([userId, key, channel])

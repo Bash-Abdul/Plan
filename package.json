@@ -22,6 +22,7 @@
     "db:generate": "npm run db:generate -w @dayfold/api --",
     "db:migrate": "npm run db:migrate -w @dayfold/api --",
     "db:deploy": "npm run db:deploy -w @dayfold/api --",
+    "db:prepare:queues": "npm run db:prepare:queues -w @dayfold/api",
     "lint": "eslint apps/api apps/web/src apps/web/test apps/web/playwright.config.ts --max-warnings=0",
     "format": "prettier --write apps/api eslint.config.mjs .prettierrc.json",
     "format:check": "prettier --check apps/api eslint.config.mjs .prettierrc.json",

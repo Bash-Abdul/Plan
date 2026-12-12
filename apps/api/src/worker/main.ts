@@ -8,6 +8,7 @@ import { API_LOGGER } from '../http/request-logging.js'
 import { AssistanceService } from '../assistance/assistance.service.js'
 import { JobQueue } from '../jobs/job-queue.js'
 import { RemindersService } from '../reminders/reminders.service.js'
+import { WorkerMonitor } from './worker-monitor.js'
 import { WorkerModule } from './worker.module.js'
 
 async function start(): Promise<void> {
@@ -37,6 +38,7 @@ async function start(): Promise<void> {
     await jobs.scheduleSweep()
     await jobs.send('assistance-sweep', {})
     await jobs.send('reminder-sweep', {})
+    await app.get(WorkerMonitor).start()
     logger.info('Worker ready')
   } catch (error) {
     logger.error(failureDiagnostics(error), 'Worker startup failed')
