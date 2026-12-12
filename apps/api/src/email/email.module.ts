@@ -1,3 +1,6 @@
+import { EmailUnsubscribeController } from './email-unsubscribe.controller.js'
+import { EmailUnsubscribeRepository } from './email-unsubscribe.repository.js'
+import { EmailUnsubscribeService } from './email-unsubscribe.service.js'
 import { Module } from '@nestjs/common'
 import { DatabaseModule } from '../database/database.module.js'
 import { EmailDeliveriesRepository } from './email-deliveries.repository.js'
@@ -9,8 +12,15 @@ import { EmailService } from './email.service.js'
 
 @Module({
   imports: [DatabaseModule, LoggingModule],
-  controllers: [EmailWebhookController],
-  providers: [EmailTransport, EmailService, EmailDeliveriesRepository, EmailWebhookService],
+  controllers: [EmailWebhookController, EmailUnsubscribeController],
+  providers: [
+    EmailUnsubscribeService,
+    EmailUnsubscribeRepository,
+    EmailTransport,
+    EmailService,
+    EmailDeliveriesRepository,
+    EmailWebhookService,
+  ],
   exports: [EmailTransport, EmailService, EmailDeliveriesRepository],
 })
 export class EmailModule {}

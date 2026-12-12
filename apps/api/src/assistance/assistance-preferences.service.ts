@@ -11,6 +11,14 @@ export class AssistancePreferencesService {
     return (await this.repository.find(userId)) ?? defaultAssistance()
   }
 
+  async introduction(userId: string): Promise<{ show: boolean }> {
+    return { show: !(await this.repository.find(userId)) }
+  }
+
+  dismissIntroduction(userId: string): Promise<void> {
+    return this.repository.dismissIntroduction(userId, defaultAssistance())
+  }
+
   save(userId: string, input: AssistancePreferences): Promise<AssistancePreferences> {
     const { quietStart, quietEnd } = input
     if (!quietStart !== !quietEnd || (quietStart && quietStart === quietEnd))

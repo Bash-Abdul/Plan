@@ -1,3 +1,4 @@
+import { AccountData } from './account-data'
 import { VerificationStatus } from '../auth/account-security'
 import { SignOut } from '../../app/layouts'
 import { useWorkspace } from '../workspace/workspace-context'
@@ -18,6 +19,7 @@ export function ProfilePage() {
         </div>
       </dl>
       <VerificationStatus account={account} />
+      <AccountData key={account.id} accountId={account.id} />
       <div>
         <SignOut />
       </div>

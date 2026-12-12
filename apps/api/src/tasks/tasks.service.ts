@@ -1,3 +1,4 @@
+import { AssistanceWakeupService } from '../assistance/assistance-wakeup.service.js'
 import {
   BadRequestException,
   ConflictException,
@@ -53,6 +54,7 @@ function taskPlan(task: TaskInput, repeat: RepeatRule): SeriesPlan {
 @Injectable()
 export class TasksService {
   constructor(
+    private readonly wakeup: AssistanceWakeupService,
     private readonly repository: TasksRepository,
     private readonly users: UsersService,
     private readonly series: SeriesService,
@@ -357,7 +359,9 @@ export class TasksService {
         input.repeat && input.repeat.frequency !== 'once'
           ? await this.series.create(userId, taskPlan(task, input.repeat))
           : undefined
-      return this.repository.create(userId, { ...task, seriesId })
+      const created = await this.repository.create(userId, { ...task, seriesId })
+      if (task.deadline) await this.wakeup.changed(userId, 'tasks')
+      return created
     })
   }
 
@@ -367,6 +371,7 @@ export class TasksService {
       const task = { ...fields, categoryId: await this.resolveCategory(userId, input) }
       await this.requireLock(userId, id)
       const previous = await this.get(userId, id)
+      if (fields.deadline) await this.wakeup.changed(userId, 'tasks')
       if (previous.retired) throw new ConflictException('This series has ended')
       const tomorrow = shiftDate(localDate((await this.users.getPreferences(userId)).timezone), 1)
       if (previous.seriesId) {

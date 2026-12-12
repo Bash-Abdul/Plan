@@ -1,3 +1,5 @@
+import { EmailDeliveriesRepository } from '../email/email-deliveries.repository.js'
+import { AssistanceWakeupService } from './assistance-wakeup.service.js'
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { EmailService } from '../email/email.service.js'
 import { ProviderError } from '../email/email-transport.js'
@@ -29,6 +31,7 @@ import { AssistanceDispatchRepository } from './assistance-dispatch.repository.j
 
 const MINUTE = 60_000
 const SAME_REMINDER_WINDOW = 5 * MINUTE
+const OVERDUE_GROUPS = ['overdue-tasks', 'overdue-bills'] as const
 const INSIGHT_ORDER: AssistanceKind[] = [
   'overdue-tasks',
   'overdue-bills',
@@ -57,6 +60,8 @@ interface Evaluation {
 @Injectable()
 export class AssistanceService {
   constructor(
+    private readonly wakeup: AssistanceWakeupService,
+    private readonly emailDeliveries: EmailDeliveriesRepository,
     private readonly preferences: AssistancePreferencesService,
     private readonly repository: AssistanceScanRepository,
     private readonly users: UsersService,
@@ -127,7 +132,7 @@ export class AssistanceService {
           : null,
         enabled('money') &&
         preference.monthly &&
-        today === first &&
+        today <= shiftDate(first, 1) &&
         preference.level !== 'essential'
           ? this.money.period(userId, {
               from: previousMonth,
@@ -250,6 +255,19 @@ export class AssistanceService {
         return
       }
 
+      const exactWindow = evaluation.candidates
+        .filter(
+          ({ kind, eligibleAt }) =>
+            (kind === 'appointment' ||
+              kind === 'workout' ||
+              kind === 'deadline-today' ||
+              kind === 'deadline-soon') &&
+            eligibleAt > now &&
+            eligibleAt.getTime() <= now.getTime() + 15 * MINUTE,
+        )
+        .sort((a, b) => a.eligibleAt.getTime() - b.eligibleAt.getTime())[0]
+      if (exactWindow) await this.wakeup.at(userId, exactWindow.eligibleAt)
+
       const eligible = this.ready(evaluation, now)
       if (preference.inApp) {
         const sent = await this.repository.sentKeys(
@@ -258,7 +276,13 @@ export class AssistanceService {
         )
         const ready = eligible.filter(({ key }) => !sent.has(key)).slice(0, 20)
         const manual = await this.manualOverlaps(userId, ready, now, timezone)
+        const cooldown = new Date(now.getTime() - 24 * 60 * MINUTE)
         for (const candidate of ready) {
+          if (
+            OVERDUE_GROUPS.some((kind) => kind === candidate.kind) &&
+            (await this.repository.recentGroup(userId, candidate.kind, cooldown))
+          )
+            continue
           if (!manual(candidate, 'inApp')) {
             const lines = [...(candidate.lines ?? []), ...(candidate.privateLines ?? [])]
             await this.notifications.createAutomatic({ ...candidate, lines })
@@ -320,7 +344,13 @@ export class AssistanceService {
     )
     const ready = candidates.filter(({ key }) => !reserved.has(key)).slice(0, 10)
     const manual = await this.manualOverlaps(userId, ready, now, zone)
+    const dayStart = startOfDate(localDate(zone, now), zone)
     for (const candidate of ready) {
+      if (
+        OVERDUE_GROUPS.some((kind) => kind === candidate.kind) &&
+        (await this.dispatches.groupReserved(userId, channel, candidate.kind, dayStart))
+      )
+        continue
       if (manual(candidate, channel === 'email' ? 'email' : 'inApp')) continue
       const id = await this.dispatches.reserve(candidate, channel)
       if (id)
@@ -341,24 +371,49 @@ export class AssistanceService {
     if (!candidates.length) return () => false
     const earliest = Math.min(...candidates.map(({ eligibleAt }) => eligibleAt.getTime()))
     const channels = await this.notifications.preferences(userId)
+    const sources = [...new Set(candidates.flatMap(({ sourceId }) => (sourceId ? [sourceId] : [])))]
+    const definitions = await this.repository.activeManualDefinitions(userId, sources)
     const manual = await this.repository.overlappingManual(
       userId,
-      candidates.flatMap(({ sourceId }) => (sourceId ? [sourceId] : [])),
+      sources,
       new Date(
         Math.min(earliest, startOfDate(localDate(zone, now), zone).getTime()) -
           SAME_REMINDER_WINDOW,
       ),
       new Date(now.getTime() + SAME_REMINDER_WINDOW),
     )
-    return (candidate, channel) =>
-      manual.some(
-        ({ occurrenceDate, dueAt, reminder }) =>
-          channels[channel] &&
-          reminder[channel] &&
-          reminder.sourceId === candidate.sourceId &&
-          occurrenceDate === candidate.manualOccurrenceDate &&
-          Math.abs(dueAt.getTime() - candidate.eligibleAt.getTime()) <= SAME_REMINDER_WINDOW,
+    return (candidate, channel) => {
+      if (!channels[channel] || !candidate.sourceId) return false
+      const sameTime = (due: number) =>
+        Math.abs(due - candidate.eligibleAt.getTime()) <= SAME_REMINDER_WINDOW
+      return (
+        manual.some(
+          ({ occurrenceDate, dueAt, reminder }) =>
+            reminder[channel] &&
+            reminder.sourceId === candidate.sourceId &&
+            occurrenceDate === candidate.manualOccurrenceDate &&
+            sameTime(dueAt.getTime()),
+        ) ||
+        definitions.some((definition) => {
+          if (
+            !definition[channel] ||
+            definition.sourceId !== candidate.sourceId ||
+            (definition.occurrenceDate &&
+              definition.occurrenceDate !== candidate.manualOccurrenceDate)
+          )
+            return false
+          const anchor = candidate.manualAnchorAt ? Date.parse(candidate.manualAnchorAt) : null
+          const explicit = definition.explicitAt?.getTime()
+          if (explicit !== undefined)
+            return (anchor === null || explicit <= anchor) && sameTime(explicit)
+          return (
+            anchor !== null &&
+            definition.offsetMinutes !== null &&
+            sameTime(anchor - definition.offsetMinutes * MINUTE)
+          )
+        })
       )
+    }
   }
 
   private emailCopy(
@@ -366,7 +421,13 @@ export class AssistanceService {
     settings: AssistancePreferences,
   ): { subject: string; lines: string[] } | null {
     if (candidate.lines && settings.emailBriefings)
-      return { subject: candidate.title, lines: candidate.lines }
+      return {
+        subject: candidate.title,
+        lines: [
+          ...candidate.lines,
+          ...(settings.detailedEmailBriefings ? (candidate.emailDetails ?? []) : []),
+        ],
+      }
     if (
       settings.emailPayments &&
       (candidate.kind === 'bill-soon' || candidate.kind === 'overdue-bills')
@@ -414,14 +475,25 @@ export class AssistanceService {
       return
     }
     try {
-      await this.mail.planner(record.user.email, copy.subject, copy.lines, candidate.href, id)
+      const providerId = await this.mail.planner(
+        record.user.email,
+        copy.subject,
+        copy.lines,
+        candidate.href,
+        id,
+      )
+      await this.emailDeliveries.atomically(async () => {
+        await this.emailDeliveries.lockProvider(providerId)
+        await this.emailDeliveries.acceptAssistance(id, providerId, now)
+        const previous = await this.emailDeliveries.latestEvent(providerId)
+        if (previous) await this.emailDeliveries.applyEvent(previous)
+      })
     } catch (error) {
       if (lastAttempt || (error instanceof ProviderError && !error.retryable))
-        await this.dispatches.finish(id, now)
-      if (!(error instanceof ProviderError) || error.retryable) throw error
-      return
+        await this.emailDeliveries.failAssistance(id, now)
+      if (error instanceof ProviderError && !error.retryable) return
+      throw error
     }
-    await this.dispatches.finish(id, now)
   }
   async deliverPush(id: string, lastAttempt: boolean, now = new Date()): Promise<void> {
     const record = await this.dispatches.get(id, 'push')

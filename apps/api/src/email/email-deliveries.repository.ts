@@ -59,6 +59,20 @@ export class EmailDeliveriesRepository {
     })
   }
 
+  async acceptAssistance(id: string, providerId: string, now: Date): Promise<void> {
+    await this.db.persistence.assistanceDispatch.updateMany({
+      where: { id, channel: 'email', finishedAt: null },
+      data: { finishedAt: now, emailState: 'accepted', emailProviderId: providerId },
+    })
+  }
+
+  async failAssistance(id: string, now: Date): Promise<void> {
+    await this.db.persistence.assistanceDispatch.updateMany({
+      where: { id, channel: 'email', finishedAt: null },
+      data: { finishedAt: now, emailState: 'failed' },
+    })
+  }
+
   async lockProvider(providerId: string): Promise<void> {
     await this.db.persistence
       .$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${providerId}, 0))`
@@ -95,6 +109,13 @@ export class EmailDeliveriesRepository {
         OR: [{ eventAt: null }, { eventAt: { lt: event.eventAt } }],
       },
       data: { state: event.state, eventAt: event.eventAt },
+    })
+    await this.db.persistence.assistanceDispatch.updateMany({
+      where: {
+        emailProviderId: event.providerId,
+        OR: [{ emailEventAt: null }, { emailEventAt: { lt: event.eventAt } }],
+      },
+      data: { emailState: event.state, emailEventAt: event.eventAt },
     })
   }
 }

@@ -61,3 +61,9 @@ sequenceDiagram
   A->>A: Apply current eligibility, quiet hours and policy expiry
   A->>Q: Reserve fresh deliveries and acknowledge work
 ```
+
+## Stage 5A scheduling and outcomes
+
+Timed event, workout and task-deadline mutations enqueue a debounced evaluation in their transaction when the owner has applicable assistance enabled. Evaluation schedules an exact wake-up for the next time-sensitive candidate within 15 minutes. Bounded periodic reconciliation remains the recovery path. Appointments and workouts use a fixed 30-minute policy lead. Quiet hours can defer delivery and may outlast a candidate’s expiry.
+
+Automatic email captures accepted provider IDs and reconciles callbacks through the shared ledger. Private aggregate briefings remain the default. Detailed briefings require consent and use a bounded allowlist. Appointment and workout notices use in-app and opted-in push; automatic email currently covers briefings, payments and deadlines.

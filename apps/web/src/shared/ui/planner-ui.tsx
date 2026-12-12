@@ -1,4 +1,4 @@
-import {useEffect,useRef} from 'react'
+import {useEffect,useId,useRef} from 'react'
 import type {ReactNode} from 'react'
 import {Check,ChevronLeft,ChevronRight,Plus,Pencil,X} from 'lucide-react'
 import {asDate,checked,fmt,shift,short,week,today} from '../planner/model'
@@ -24,6 +24,7 @@ export function Modal({ title, onClose, children, className }: {
   className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
   useEffect(() => { ref.current?.showModal() }, [])
 
   function close(): void {
@@ -36,10 +37,10 @@ export function Modal({ title, onClose, children, className }: {
       ref={ref}
       className={className}
       onCancel={(event) => { event.preventDefault(); close() }}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
     >
       <div className="cardhead">
-        <h2 id="dialog-title">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <button type="button" className="round" aria-label="Close dialog" onClick={close}>
           <X size={18} />
         </button>

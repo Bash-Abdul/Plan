@@ -6,6 +6,7 @@ import { RemindersService } from '../dist/reminders/reminders.service.js'
 import { Database } from '../dist/database/database.service.js'
 import { PushTransport } from '../dist/push/push-transport.js'
 import { EmailTransport } from '../dist/email/email-transport.js'
+import { EmailDeliveriesRepository } from '../dist/email/email-deliveries.repository.js'
 import { AssistanceService } from '../dist/assistance/assistance.service.js'
 
 const origin = 'http://localhost:5173'
@@ -980,6 +981,32 @@ test('unified schedule keeps dated milestones, owners and canonical completion',
   expect(changed.some(({ sourceId }) => sourceId === workout.id)).toBe(false)
 })
 
+test('an account can dismiss the assistance introduction without opting into delivery', async () => {
+  const path = '/api/v1/assistance'
+  const owner = { Cookie: assistanceAccount.cookie, Origin: origin }
+  const other = { Cookie: b.cookie, Origin: origin }
+  const intro = path + '/introduction'
+  expect((await http.get(intro).set(owner).expect(200)).body.show).toBe(true)
+  await http
+    .post(intro + '/dismiss')
+    .set(owner)
+    .expect(204)
+  await http
+    .post(intro + '/dismiss')
+    .set(owner)
+    .expect(204)
+  expect((await http.get(intro).set(owner).expect(200)).body.show).toBe(false)
+  expect((await http.get(intro).set(other).expect(200)).body.show).toBe(true)
+  expect(
+    (
+      await http
+        .get(path + '/preferences')
+        .set(owner)
+        .expect(200)
+    ).body,
+  ).toMatchObject({ enabled: false, email: false, push: false })
+})
+
 test('assistance preferences preserve account isolation and require explicit external consent', async () => {
   const path = '/api/v1/assistance/preferences'
   const owner = { Cookie: a.cookie, Origin: origin }
@@ -1080,6 +1107,11 @@ test('automatic deadline notices honour quiet hours, completion and concurrent d
     .send({ completed: true })
     .expect(200)
   expect((await insights(owner)).map(({ kind }) => kind)).not.toContain('overdue-tasks')
+  const work = await app.get(Database).client.$queryRaw`
+    SELECT count(*)::int AS count FROM pgboss.job
+    WHERE name = 'assistance-evaluate' AND data->>'userId' = ${account.id}
+  `
+  expect(work[0].count).toBeGreaterThan(0)
   const service = app.get(AssistanceService)
   const inbox = async (headers) =>
     (
@@ -1166,6 +1198,87 @@ test('a morning briefing uses enabled planner domains and reaches each opted-in 
   expect(mail[0].text).toContain('/settings/notifications')
   expect(mail[0].text).not.toContain('Private task title')
   expect(mail[0].text).not.toContain('Private shopping list')
+  const current = (await http.get(path).set(owner).expect(200)).body
+  await http
+    .put(path)
+    .set(owner)
+    .send({ ...current, detailedEmailBriefings: true })
+    .expect(200)
+  const nextDay = '2090-05-21'
+  await http
+    .post(api + '/tasks')
+    .set(owner)
+    .send({ title: 'Detail in email', scheduledDate: nextDay, scheduledTime: '10:30' })
+    .expect(201)
+  const nextMorning = new Date(nextDay + 'T08:15Z')
+  await service.deliver(account.id, nextMorning)
+  const detailed = await db.assistanceDispatch.findFirstOrThrow({
+    where: { userId: account.id, key: 'morning:' + nextDay, channel: 'email' },
+  })
+  const recorded = jest
+    .spyOn(app.get(EmailDeliveriesRepository), 'acceptAssistance')
+    .mockRejectedValueOnce(new Error('Synthetic failure after provider acceptance'))
+  try {
+    await expect(service.deliverEmail(detailed.id, false, nextMorning)).rejects.toThrow(
+      'Synthetic failure after provider acceptance',
+    )
+    const interrupted = await db.assistanceDispatch.findUnique({ where: { id: detailed.id } })
+    expect(interrupted.finishedAt).toBeNull()
+    await service.deliverEmail(detailed.id, false, nextMorning)
+  } finally {
+    recorded.mockRestore()
+  }
+  const accepted = await db.assistanceDispatch.findUnique({ where: { id: detailed.id } })
+  expect(accepted.emailState).toBe('accepted')
+  expect(accepted.emailProviderId).toBe('captured:assistance/' + detailed.id)
+  const attempts = app
+    .get(EmailTransport)
+    .testMessages()
+    .filter(({ key }) => key === 'assistance/' + detailed.id)
+  expect(attempts).toHaveLength(2)
+  const [detailsMail] = attempts
+  expect(detailsMail.subject).toBe('Your morning briefing')
+  expect(detailsMail.text).toContain('10:30 · task · Detail in email')
+  expect(detailsMail.text).not.toContain('Private shopping list')
+
+  const privateDay = '2090-05-22'
+  await http
+    .post(api + '/tasks')
+    .set(owner)
+    .send({ title: 'Queued before privacy change', scheduledDate: privateDay })
+    .expect(201)
+  const privateMorning = new Date(privateDay + 'T08:15Z')
+  await service.deliver(account.id, privateMorning)
+  const queued = await db.assistanceDispatch.findFirstOrThrow({
+    where: { userId: account.id, key: 'morning:' + privateDay, channel: 'email' },
+  })
+  const preferences = (await http.get(path).set(owner).expect(200)).body
+  await http
+    .put(path)
+    .set(owner)
+    .send({ ...preferences, detailedEmailBriefings: false })
+    .expect(200)
+  await service.deliverEmail(queued.id, false, privateMorning)
+  const privateMail = app
+    .get(EmailTransport)
+    .testMessages()
+    .find(({ key }) => key === 'assistance/' + queued.id)
+  expect(privateMail.text).toContain('On your plan today: 1 task')
+  expect(privateMail.text).not.toContain('Queued before privacy change')
+
+  const unsubscribe = new URL(detailsMail.headers['List-Unsubscribe'].slice(1, -1)).pathname
+  await http.get(unsubscribe).expect(200)
+  expect((await http.get(path).set(owner).expect(200)).body.email).toBe(true)
+  await http
+    .post(unsubscribe.replace(/.$/, unsubscribe.endsWith('A') ? 'B' : 'A'))
+    .type('form')
+    .send({ 'List-Unsubscribe': 'One-Click' })
+    .expect(200)
+  expect((await http.get(path).set(owner).expect(200)).body.email).toBe(true)
+  await http.post(unsubscribe).type('form').send({ 'List-Unsubscribe': 'One-Click' }).expect(200)
+  await http.post(unsubscribe).type('form').send({ 'List-Unsubscribe': 'One-Click' }).expect(200)
+  const unsubscribed = (await http.get(path).set(owner).expect(200)).body
+  expect(unsubscribed).toMatchObject({ email: false, inApp: true, detailedEmailBriefings: false })
 })
 
 test('browser subscriptions are account-owned and one push is sent per active device', async () => {
@@ -1378,6 +1491,10 @@ test('a manual reminder suppresses only the equivalent automatic workout alert',
       .send({ source: 'workout', sourceId: plan.id, offsetMinutes, inApp: true, email: false })
       .expect(201)
   }
+  // Exercise overlap before reconciliation materialises the relevant attempt.
+  await app.get(Database).client.reminderDelivery.deleteMany({
+    where: { reminder: { userId: account.id, sourceId: duplicate.id } },
+  })
   await app.get(AssistanceService).deliver(account.id, new Date(day + 'T11:32Z'))
   const { body: inbox } = await http
     .get(api + '/notifications')

@@ -1,3 +1,4 @@
+import { AssistanceWakeupModule } from './assistance-wakeup.module.js'
 import { Module } from '@nestjs/common'
 import { AuthModule } from '../auth/auth.module.js'
 import { EmailModule } from '../email/email.module.js'
@@ -21,6 +22,7 @@ import { AssistanceController } from './assistance.controller.js'
 @Module({
   imports: [
     AuthModule,
+    AssistanceWakeupModule,
     DatabaseModule,
     EmailModule,
     FitnessModule,

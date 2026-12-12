@@ -45,6 +45,29 @@ function breakdown(activities: ScheduledActivity[]): string {
     .join(', ')
 }
 
+const EMAIL_DETAIL_KINDS = new Set<ScheduledActivity['kind']>([
+  'event',
+  'task',
+  'deadline',
+  'workout',
+  'commitment',
+])
+
+function emailDetails(activities: ScheduledActivity[]): string[] {
+  return activities
+    .filter(({ kind }) => EMAIL_DETAIL_KINDS.has(kind))
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) || (a.time ?? '99:99').localeCompare(b.time ?? '99:99'),
+    )
+    .slice(0, 6)
+    .map(({ date, time, title, kind }) =>
+      [date, time, activityLabels[kind], title.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 120)]
+        .filter(Boolean)
+        .join(' · '),
+    )
+}
+
 function done(item: ScheduledActivity): boolean {
   return item.state === 'completed' || item.state === 'paid'
 }
@@ -105,10 +128,12 @@ export function briefings(input: {
     time: string | null,
     until: string,
     lines: (string | undefined)[],
+    activitiesForEmail: ScheduledActivity[] = [],
     privateLines?: string[],
+    plannedDay = today,
   ): void {
     if (!time || lines.every((line) => !line)) return
-    const eligibleAt = asInstant(today + 'T' + time, zone, false)
+    const eligibleAt = asInstant(plannedDay + 'T' + time, zone, false)
     const expiresAt = startOfDate(until, zone)
     if (now >= expiresAt) return
     output.push({
@@ -125,6 +150,7 @@ export function briefings(input: {
       href: '/today?date=' + today,
       interrupt: true,
       privateLines,
+      ...(settings.detailedEmailBriefings && { emailDetails: emailDetails(activitiesForEmail) }),
       lines: lines.filter((line): line is string => Boolean(line)),
     })
   }
@@ -134,40 +160,69 @@ export function briefings(input: {
   )
   const stillOpen = day.filter((item) => !done(item))
   if (settings.frequency !== 'weekly') {
-    add('morning', today, settings.morningAt, tomorrow, [
-      stillOpen.length ? 'On your plan today: ' + breakdown(stillOpen) : undefined,
-      countLine(input.overdue, 'overdue tasks to review'),
-      countLine(unpaid.length, 'upcoming payments this week'),
-      countLine(input.conflicts, 'scheduling overlaps to review'),
-    ])
-    add('evening', today, settings.eveningAt, tomorrow, [
-      countLine(day.filter(done).length, 'activities completed'),
-      stillOpen.length ? 'Still on your plan: ' + breakdown(stillOpen) : undefined,
-      nextDay.length ? 'On your plan tomorrow: ' + breakdown(nextDay) : undefined,
-      input.checkInMissing && day.length ? 'You can log a check-in from Today.' : undefined,
-    ])
+    add(
+      'morning',
+      today,
+      settings.morningAt,
+      tomorrow,
+      [
+        stillOpen.length ? 'On your plan today: ' + breakdown(stillOpen) : undefined,
+        countLine(input.overdue, 'overdue tasks to review'),
+        countLine(unpaid.length, 'upcoming payments this week'),
+        countLine(input.conflicts, 'scheduling overlaps to review'),
+      ],
+      stillOpen,
+    )
+    add(
+      'evening',
+      today,
+      settings.eveningAt,
+      tomorrow,
+      [
+        countLine(day.filter(done).length, 'activities completed'),
+        stillOpen.length ? 'Still on your plan: ' + breakdown(stillOpen) : undefined,
+        nextDay.length ? 'On your plan tomorrow: ' + breakdown(nextDay) : undefined,
+        input.checkInMissing && day.length ? 'You can log a check-in from Today.' : undefined,
+      ],
+      [...stillOpen, ...nextDay],
+    )
   }
-  if (new Date(today + 'T12:00Z').getUTCDay() === settings.weeklyDay) {
-    const previous = dated(previousWeek, weekStart).filter(done)
+  const weekday = new Date(today + 'T12:00Z').getUTCDay()
+  const daysSinceReview = (weekday - settings.weeklyDay + 7) % 7
+  const reviewDay = shiftDate(today, -daysSinceReview)
+  if (daysSinceReview <= 1) {
+    const reportEnd = reviewDay < weekStart ? previousWeek : weekStart
+    const reportStart = shiftDate(reportEnd, -7)
+    const previous = dated(reportStart, reportEnd).filter(done)
     const upcoming = dated(tomorrow, shiftDate(today, 8)).filter((item) => !done(item))
-    add('weekly', previousWeek, settings.weeklyAt, tomorrow, [
-      previous.length ? 'In the last complete week: ' + breakdown(previous) : undefined,
-      upcoming.length ? 'In the next seven days: ' + breakdown(upcoming) : undefined,
-      countLine(input.overdue, 'overdue tasks to review'),
-      countLine(input.unscheduled, 'unscheduled tasks to plan'),
-    ])
+    add(
+      'weekly',
+      reportStart,
+      settings.weeklyAt,
+      shiftDate(reviewDay, 2),
+      [
+        previous.length ? 'In the last complete week: ' + breakdown(previous) : undefined,
+        upcoming.length ? 'In the next seven days: ' + breakdown(upcoming) : undefined,
+        countLine(input.overdue, 'overdue tasks to review'),
+        countLine(input.unscheduled, 'unscheduled tasks to plan'),
+      ],
+      upcoming,
+      undefined,
+      reviewDay,
+    )
   }
-  if (settings.monthly && today === monthStart) {
+  if (settings.monthly && today <= shiftDate(monthStart, 1)) {
     const previous = dated(previousMonth, monthStart).filter(done)
     add(
       'monthly',
       previousMonth,
       settings.morningAt ?? '08:00',
-      tomorrow,
+      shiftDate(monthStart, 2),
       [
         previous.length ? 'Last month you completed: ' + breakdown(previous) : undefined,
         countLine(input.monthlyTotals.length, 'currencies with recorded budget or money activity'),
       ],
+      [],
       input.monthlyTotals.slice(0, 8).map(({ currency, incomeMinor, spentMinor, budgetMinor }) => {
         const amount = (minor: string) => formatAmount(minor, currency, input.locale)
         return (
@@ -180,6 +235,7 @@ export function briefings(input: {
           (budgetMinor ? ' · ' + amount(budgetMinor) + ' budget' : '')
         )
       }),
+      monthStart,
     )
   }
   return output

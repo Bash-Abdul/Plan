@@ -13,6 +13,10 @@ export interface Environment {
   mode: (typeof MODES)[number]
   logLevel: (typeof LOG_LEVELS)[number]
   databaseUrl: string
+  databasePoolMax: number
+  queuePoolMax: number
+  queueRetentionSeconds: number
+  workerHealthPort: number | null
   secret: string
   baseUrl: string
   trustedOrigins: readonly string[]
@@ -94,7 +98,20 @@ export function loadEnvironment(env: NodeJS.ProcessEnv): Environment {
   const production = mode === 'production'
 
   const databaseUrl = required(env, 'DATABASE_URL')
-  url(databaseUrl, 'DATABASE_URL', ['postgresql:', 'postgres:'])
+  const connection = url(databaseUrl, 'DATABASE_URL', ['postgresql:', 'postgres:'])
+  if (production && (!connection.username || !connection.pathname.slice(1)))
+    throw new EnvironmentError('DATABASE_URL must identify a database and runtime role')
+  const databasePoolMax = integer(env.DATABASE_POOL_MAX ?? '8', 'DATABASE_POOL_MAX', 1, 40)
+  const queuePoolMax = integer(env.QUEUE_POOL_MAX ?? '4', 'QUEUE_POOL_MAX', 2, 20)
+  const queueRetentionSeconds = integer(
+    env.QUEUE_RETENTION_SECONDS ?? '604800',
+    'QUEUE_RETENTION_SECONDS',
+    86400,
+    2592000,
+  )
+  const workerHealthPort = env.WORKER_HEALTH_PORT
+    ? integer(env.WORKER_HEALTH_PORT, 'WORKER_HEALTH_PORT', 1, 65535)
+    : null
   const secret = required(env, 'BETTER_AUTH_SECRET')
   if (secret !== secret.trim() || secret.length < 32 || new Set(secret).size < 12) {
     throw new EnvironmentError(
@@ -130,7 +147,9 @@ export function loadEnvironment(env: NodeJS.ProcessEnv): Environment {
   const key = provider === 'resend' ? required(env, 'RESEND_API_KEY') : undefined
   if (key && !/^re_[a-zA-Z0-9_-]+$/.test(key))
     throw new EnvironmentError('RESEND_API_KEY has an invalid format')
-  const webhook = env.RESEND_WEBHOOK_SECRET || undefined
+  const webhook = production
+    ? required(env, 'RESEND_WEBHOOK_SECRET')
+    : env.RESEND_WEBHOOK_SECRET || undefined
   if (webhook && !/^whsec_[A-Za-z0-9+/=]+$/.test(webhook))
     throw new EnvironmentError('RESEND_WEBHOOK_SECRET has an invalid format')
   const from =
@@ -144,6 +163,10 @@ export function loadEnvironment(env: NodeJS.ProcessEnv): Environment {
   return {
     mode,
     databaseUrl,
+    databasePoolMax,
+    queuePoolMax,
+    queueRetentionSeconds,
+    workerHealthPort,
     secret,
     baseUrl,
     trustedOrigins,

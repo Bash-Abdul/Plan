@@ -42,6 +42,42 @@ export class AssistanceScanRepository {
     return new Set(rows.flatMap(({ automaticKey }) => (automaticKey ? [automaticKey] : [])))
   }
 
+  async recentGroup(userId: string, kind: string, since: Date): Promise<boolean> {
+    return Boolean(
+      await this.db.persistence.notification.findFirst({
+        where: { userId, automaticKey: { startsWith: kind + ':' }, createdAt: { gte: since } },
+        select: { id: true },
+      }),
+    )
+  }
+
+  activeManualDefinitions(
+    userId: string,
+    ids: string[],
+  ): Promise<
+    {
+      sourceId: string
+      occurrenceDate: string | null
+      offsetMinutes: number | null
+      explicitAt: Date | null
+      inApp: boolean
+      email: boolean
+    }[]
+  > {
+    if (!ids.length) return Promise.resolve([])
+    return this.db.persistence.reminder.findMany({
+      where: { userId, sourceId: { in: ids }, retired: false },
+      select: {
+        sourceId: true,
+        occurrenceDate: true,
+        offsetMinutes: true,
+        explicitAt: true,
+        inApp: true,
+        email: true,
+      },
+    })
+  }
+
   overlappingManual(
     userId: string,
     ids: string[],

@@ -22,6 +22,7 @@ interface Preferences {
   inApp: boolean
   email: boolean
   emailBriefings: boolean
+  detailedEmailBriefings: boolean
   emailDeadlines: boolean
   emailPayments: boolean
   push: boolean
@@ -62,6 +63,7 @@ export function AssistanceSettings() {
         inApp: form.has('inApp'),
         email: form.has('email'),
         emailBriefings: form.has('emailBriefings'),
+        detailedEmailBriefings: value('briefingPrivacy') === 'detailed',
         emailDeadlines: form.has('emailDeadlines'),
         emailPayments: form.has('emailPayments'),
         push: form.has('push'),
@@ -177,6 +179,20 @@ export function AssistanceSettings() {
             </label>
             <fieldset className="form">
               <legend>Include in planner email</legend>
+              <label>
+                Briefing privacy
+                <select
+                  name="briefingPrivacy"
+                  defaultValue={preferences.detailedEmailBriefings ? 'detailed' : 'private'}
+                >
+                  <option value="private">Private summaries</option>
+                  <option value="detailed">Detailed briefings</option>
+                </select>
+              </label>
+              <p className="muted">
+                Detailed briefings include selected planner titles, dates and times in email.
+              </p>
+
               <label className="module-check">
                 <input
                   name="emailBriefings"

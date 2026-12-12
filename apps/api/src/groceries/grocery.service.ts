@@ -220,10 +220,8 @@ export class GroceryService {
     requireDate(from)
     return this.repository.atomically(async () => {
       await this.repository.lockLists(userId)
-      const [previous, current] = await Promise.all([
-        this.repository.meals(userId, shiftDate(from, -7), from),
-        this.repository.meals(userId, from, shiftDate(from, 7)),
-      ])
+      const previous = await this.repository.meals(userId, shiftDate(from, -7), from)
+      const current = await this.repository.meals(userId, from, shiftDate(from, 7))
       const planned: MealInput[] = []
       for (const meal of previous) {
         if (!meal.date) continue

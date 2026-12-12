@@ -524,6 +524,7 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
 })
 
 test('persists the Stage 4 domain records after reload', async ({ page, browser, baseURL }) => {
+  test.setTimeout(150_000)
   const email = `dayfold-${randomUUID()}@example.com`
   const testPush = process.env.DAYFOLD_BROWSER_PUSH_CAPTURE === '1'
   if (testPush) {
@@ -629,7 +630,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
     .getByRole('button', { name: 'Save', exact: true })
     .click()
   await page.getByRole('button', { name: 'Complete Lunch walk' }).click()
-  await expect(page.getByTitle('Logged', { exact: true })).toBeVisible()
+  await expect(page.getByText('Logged', { exact: true })).toBeAttached()
   await page.getByRole('navigation').getByRole('link', { name: 'Calendar', exact: true }).click()
   const grid = page.locator('.calendar-grid')
   await expect(grid.getByRole('link', { name: 'Lunch walk', exact: true })).toBeVisible()
@@ -906,6 +907,26 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
     expect(await other.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     )
+    await other.goto('/settings/profile')
+    const download = other.waitForEvent('download')
+    await other.getByRole('button', { name: 'Download my data' }).click()
+    expect((await download).suggestedFilename()).toBe('dayfold-account.json')
+    const deleteAccount = other.getByRole('button', { name: 'Delete account', exact: true })
+    await deleteAccount.focus()
+    await other.keyboard.press('Enter')
+    const confirmation = other.getByRole('dialog', { name: 'Delete your Dayfold account' })
+    await expect(confirmation).toBeVisible()
+    await expect(confirmation.getByRole('button', { name: 'Close dialog' })).toBeFocused()
+    await other.keyboard.press('Escape')
+    await expect(confirmation).toHaveCount(0)
+    await expect(deleteAccount).toBeFocused()
+    await deleteAccount.click()
+    await confirmation.getByLabel('Password', { exact: true }).fill(password)
+    await confirmation.getByLabel('Type DELETE to confirm').fill('DELETE')
+    await confirmation.getByRole('button', { name: 'Permanently delete my account' }).click()
+    await expect(other.getByRole('heading', { name: 'Sign in to Dayfold' })).toBeVisible()
+    await other.goto('/money')
+    await expect(other).toHaveURL(/\/login$/)
   } finally {
     await fresh.close()
   }

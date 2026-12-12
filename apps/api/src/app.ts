@@ -53,6 +53,15 @@ export async function createApp(): Promise<NestExpressApplication> {
       inflate: false,
     }),
   )
+  app.use(
+    '/' + API_PREFIX + '/email/unsubscribe',
+    express.urlencoded({
+      extended: false,
+      limit: 1024,
+      parameterLimit: 1,
+      inflate: false,
+    }),
+  )
   app.use(express.json({ limit: env.bodyLimitBytes }))
   // Handle errors from the Express transport before Nest maps parser errors.
   app.use((error: unknown, request: Request, response: Response, _next: NextFunction): void => {

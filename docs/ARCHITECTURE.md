@@ -53,3 +53,9 @@ See [Stage 1 assessment](STAGE-1.md) for preserved prototype limitations and ver
 Assistance reuses the same worker and PostgreSQL-backed queue. The policy engine evaluates account-scoped projections and generates briefings, inbox notices and transient Today insights. External delivery uses a separate channel reservation keyed by account and reporting period or occurrence. Provider calls revalidate current consent and source state. See [assistance delivery](design/lld/assistance-delivery.md).
 
 The browser push transport uses VAPID and a narrow browser-provider allowlist. The service worker can display generic alerts after an authenticated owner check. Opening a notification checks ownership again and navigates only to Dayfold planner routes. See [ADR 0006](adr/0006-deterministic-assistance-delivery.md) and [Web Push lifecycle](design/lld/web-push.md).
+
+## Production readiness
+
+The proposed topology uses static web hosting, one persistent API, one persistent worker and private PostgreSQL. The release provisions schemas and queues once. Runtime services verify readiness independently. Same-site HTTPS origins and explicit CORS protect credentialed browser requests. Forwarded headers remain untrusted. [Production topology](adr/0007-portable-production-topology.md)
+
+Account export and deletion use an owner-scoped repository and an explicit reauthentication step for deletion. Worker jobs revalidate account and delivery state before external sends. The delivery ledger is used for retry safety and webhook reconciliation. [Account data and ingress decision](adr/0008-account-data-and-ingress.md) · [Technical privacy inventory](operations/privacy.md)

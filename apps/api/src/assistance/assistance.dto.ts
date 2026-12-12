@@ -48,6 +48,9 @@ export class WriteAssistancePreferences implements AssistancePreferences {
   @IsBoolean() declare inApp: boolean
   @IsBoolean() declare email: boolean
   @IsBoolean() declare emailBriefings: boolean
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsBoolean()
+  declare detailedEmailBriefings: boolean
   @IsBoolean() declare emailDeadlines: boolean
   @IsBoolean() declare emailPayments: boolean
   @IsBoolean() declare push: boolean

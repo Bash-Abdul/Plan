@@ -13,7 +13,7 @@ type CandidateInput = Pick<
 >
 type Reference = Pick<
   AssistanceCandidate,
-  'domain' | 'sourceId' | 'occurrenceDate' | 'manualOccurrenceDate' | 'href'
+  'domain' | 'sourceId' | 'occurrenceDate' | 'manualOccurrenceDate' | 'manualAnchorAt' | 'href'
 >
 
 export function quietUntil(now: Date, zone: string, settings: AssistancePreferences): Date | null {
@@ -73,6 +73,7 @@ export function plannerCandidates(input: {
     sourceId: item.sourceId,
     occurrenceDate: item.occurrenceDate ?? item.date,
     manualOccurrenceDate: item.occurrenceDate ?? '',
+    manualAnchorAt: item.startsAt,
     href: item.href,
   })
   const group = (domain: ModuleIdentifier, href: string, details: CandidateInput, key: string) =>

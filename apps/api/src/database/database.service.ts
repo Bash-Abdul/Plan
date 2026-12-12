@@ -25,6 +25,7 @@ export class Database implements OnApplicationShutdown {
     const adapter = new PrismaPg({
       connectionString: env.databaseUrl,
       connectionTimeoutMillis: 3000,
+      max: env.databasePoolMax,
     })
     this.client = new PrismaClient({ adapter })
   }

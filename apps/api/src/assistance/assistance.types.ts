@@ -21,6 +21,7 @@ export interface AssistancePreferences {
   inApp: boolean
   email: boolean
   emailBriefings: boolean
+  detailedEmailBriefings: boolean
   emailDeadlines: boolean
   emailPayments: boolean
   push: boolean
@@ -44,6 +45,7 @@ export function defaultAssistance(): AssistancePreferences {
     inApp: true,
     email: false,
     emailBriefings: true,
+    detailedEmailBriefings: false,
     emailDeadlines: true,
     emailPayments: true,
     push: false,
@@ -86,6 +88,7 @@ export interface AssistanceCandidate {
   sourceId: string | null
   occurrenceDate: string
   manualOccurrenceDate?: string
+  manualAnchorAt?: string | null
   priority: 'essential' | 'balanced' | 'detailed'
   title: string
   eligibleAt: Date
@@ -93,6 +96,7 @@ export interface AssistanceCandidate {
   href: string
   lines?: string[]
   privateLines?: string[]
+  emailDetails?: string[]
   interrupt: boolean
 }
 
