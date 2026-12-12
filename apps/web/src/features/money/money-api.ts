@@ -34,6 +34,7 @@ export interface MoneyEntry {
   paid: boolean
   recurring: boolean
   editable: boolean
+  automaticPayment: boolean
 }
 
 export interface CurrencyTotal {

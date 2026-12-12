@@ -12,6 +12,6 @@ import { CheckInsService } from './check-ins.service.js'
   imports: [AuthModule, DatabaseModule],
   controllers: [CheckInsController, CareProductsController],
   providers: [CheckInsRepository, CheckInsService, CareProductsRepository, CareProductsService],
-  exports: [CheckInsService],
+  exports: [CheckInsService, CareProductsService],
 })
 export class SelfCareModule {}

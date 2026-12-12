@@ -94,6 +94,54 @@ export class EmailService {
     return this.send('reminder', to, this.env.email.webOrigin + path, 'reminder/' + deliveryId)
   }
 
+  async planner(
+    to: string,
+    subject: string,
+    lines: readonly string[],
+    path: string,
+    deliveryId: string,
+  ): Promise<string> {
+    const url = new URL(this.env.email.webOrigin + path).toString()
+    const settings = this.env.email.webOrigin + '/settings/notifications'
+    const html = await render(
+      element(
+        'html',
+        { lang: 'en' },
+        element(
+          'body',
+          { style: { margin: '32px', fontFamily: 'Georgia, serif', color: '#352c25' } },
+          element(
+            'main',
+            { style: { background: '#faf1e4', padding: '24px', borderRadius: '16px' } },
+            element('h1', null, subject),
+            element(
+              'ul',
+              null,
+              lines.map((line) => element('li', { key: line }, line)),
+            ),
+            element('p', null, element('a', { href: url }, 'Open Dayfold')),
+            element(
+              'p',
+              null,
+              element('a', { href: settings }, 'Manage or turn off planner email'),
+            ),
+          ),
+        ),
+      ),
+    )
+    return this.transport.send({
+      to,
+      subject,
+      html,
+      text: [
+        ...lines,
+        'Open Dayfold: ' + url,
+        'Manage or turn off planner email: ' + settings,
+      ].join('\n\n'),
+      key: 'assistance/' + deliveryId,
+    })
+  }
+
   async beforeApplicationShutdown(): Promise<void> {
     let drainTimeout: ReturnType<typeof setTimeout> | undefined
     try {

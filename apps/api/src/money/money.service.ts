@@ -12,7 +12,8 @@ import { MONEY_LIST_LIMIT, MoneyRepository } from './money.repository.js'
 import type { MoneyEntry, MoneyFields, MoneyPeriod, MoneyRecord } from './money.types.js'
 
 function publicEntry(record: MoneyRecord, date = record.date): MoneyEntry {
-  const { id, title, category, source, currency, amountMinor, kind, retired } = record
+  const { id, title, category, source, currency, amountMinor, kind, retired, automaticPayment } =
+    record
   return {
     id,
     title,
@@ -22,6 +23,7 @@ function publicEntry(record: MoneyRecord, date = record.date): MoneyEntry {
     currency,
     amountMinor: String(amountMinor),
     kind,
+    automaticPayment,
     paid: false,
     recurring: Boolean(record.seriesId),
     editable: !retired,
@@ -54,6 +56,8 @@ export class MoneyService {
     if (amountMinor === 0n) throw new BadRequestException('Enter a positive amount')
     if (input.source?.trim() && input.kind !== 'income')
       throw new BadRequestException('Only income has a source')
+    if (input.automaticPayment && input.kind !== 'bill')
+      throw new BadRequestException('Only bills can have an automatic payment designation')
     if (input.repeat && input.kind === 'expense')
       throw new BadRequestException('Expenses cannot repeat')
     if (input.kind === 'income' && input.repeat?.frequency === 'daily')
@@ -98,6 +102,7 @@ export class MoneyService {
         source:
           input.source === undefined ? (current?.source ?? null) : input.source?.trim() || null,
         kind: input.kind,
+        automaticPayment: input.automaticPayment ?? current?.automaticPayment ?? false,
         currency: input.currency,
       }
       if (id) await this.repository.replace(userId, id, record)
@@ -141,6 +146,42 @@ export class MoneyService {
     return this.repository.budget(userId, input.month, input.currency, BigInt(input.amountMinor))
   }
 
+  async commitments(
+    userId: string,
+    from: string,
+    to: string,
+  ): Promise<{ items: MoneyEntry[]; truncated: boolean }> {
+    requireRange(from, to)
+    const { schedules, payments } = await this.repository.commitments(userId, from, to)
+    const paid = new Set(payments.map(({ entryId, date }) => entryId + ':' + date))
+    const recurring = new Map(
+      schedules.flatMap((entry) => (entry.seriesId ? [[entry.seriesId, entry] as const] : [])),
+    )
+    const occurrences = await this.series.occurrences([...recurring.keys()], from, to)
+    const expected = schedules.filter((entry) => !entry.seriesId).map((entry) => publicEntry(entry))
+    for (const { seriesId, date, state } of occurrences) {
+      const entry = recurring.get(seriesId)
+      if (entry && state !== 'skipped') expected.push(publicEntry(entry, date))
+    }
+    const items = [
+      ...expected.filter(({ id, date }) => !paid.has(id + ':' + date)),
+      ...payments.map(({ entryId, entry, amountMinor, ...snapshot }): MoneyEntry => ({
+        ...snapshot,
+        id: entryId,
+        amountMinor: String(amountMinor),
+        kind: 'bill',
+        automaticPayment: entry.automaticPayment,
+        paid: true,
+        recurring: Boolean(entry.seriesId),
+        editable: !entry.retired,
+      })),
+    ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+    return {
+      items: items.slice(0, 300),
+      truncated: items.length > 300 || schedules.length > 300 || payments.length > 300,
+    }
+  }
+
   async period(userId: string, { from, to, month }: MoneyRange): Promise<MoneyPeriod> {
     requireRange(from, to)
     if (month) requireDate(month + '-01')
@@ -176,6 +217,7 @@ export class MoneyService {
         id: entryId,
         amountMinor: String(amountMinor),
         kind: entry.kind,
+        automaticPayment: entry.automaticPayment,
         paid: true,
         recurring: entry.kind === 'income',
         editable: !entry.retired,

@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
-import { requireDate, requiredText, shiftDate } from '../planner/dates.js'
+import { requireDate, requiredText, requireRange, shiftDate } from '../planner/dates.js'
 import type { WriteMeal, WriteShoppingItem } from './grocery.dto.js'
 import { GroceryRepository } from './grocery.repository.js'
 import type {
@@ -44,23 +44,42 @@ export class GroceryService {
     return { ...list, items: await this.repository.items(id) }
   }
 
-  createList(userId: string, title: string, copyId?: string): Promise<ShoppingList> {
+  createList(
+    userId: string,
+    title: string,
+    copyId?: string,
+    date?: string | null,
+  ): Promise<ShoppingList> {
     const normalized = requiredText(title)
     return this.repository.atomically(async () => {
       await this.repository.lockLists(userId)
       if ((await this.repository.lists(userId)).length >= 50)
         throw new ConflictException('Shopping list limit reached')
       const items = copyId ? await this.lockedItems(userId, copyId) : []
-      const list = await this.repository.addList(userId, normalized)
+      const list = await this.repository.addList(
+        userId,
+        normalized,
+        date ? requireDate(date) : date,
+      )
       if (items.length) await this.repository.copyItems(list.id, items)
       return list
     })
   }
 
-  async renameList(userId: string, id: string, title: string): Promise<ShoppingList> {
+  async renameList(
+    userId: string,
+    id: string,
+    title: string,
+    date?: string | null,
+  ): Promise<ShoppingList> {
     return this.repository.atomically(async () => {
       await this.requireListLock(userId, id)
-      return this.repository.renameList(userId, id, requiredText(title))
+      return this.repository.renameList(
+        userId,
+        id,
+        requiredText(title),
+        date ? requireDate(date) : date,
+      )
     })
   }
 
@@ -145,6 +164,19 @@ export class GroceryService {
       this.repository.savedMeals(userId),
     ])
     return { planned: planned.slice(0, 140), saved, truncated: planned.length > 140 }
+  }
+
+  async schedule(
+    userId: string,
+    from: string,
+    to: string,
+  ): Promise<{ lists: ShoppingListSummary[]; meals: Meal[]; truncated: boolean }> {
+    requireRange(from, to)
+    const [lists, meals] = await Promise.all([
+      this.repository.lists(userId, { from, to }),
+      this.repository.meals(userId, from, to),
+    ])
+    return { lists, meals: meals.slice(0, 140), truncated: meals.length > 140 }
   }
 
   private meal(input: WriteMeal): MealInput {

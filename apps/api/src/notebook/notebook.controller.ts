@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Put,
   Query,
@@ -14,7 +15,7 @@ import {
 import type { Identity } from '../auth/auth.types.js'
 import { CurrentUser } from '../auth/current-user.decorator.js'
 import { SessionGuard } from '../auth/session.guard.js'
-import { FindPages, NotebookTitle, UpdatePage } from './notebook.dto.js'
+import { FindPages, NotebookTitle, UpdatePage, UpdateReview } from './notebook.dto.js'
 import { NotebookService } from './notebook.service.js'
 
 @Controller('notebooks')
@@ -71,6 +72,14 @@ export class NotebookController {
     @Body() input: UpdatePage,
   ): ReturnType<NotebookService['savePage']> {
     return this.notebooks.savePage(user.id, book, id, input)
+  }
+  @Patch(':book/pages/:id/review') @HttpCode(204) review(
+    @CurrentUser() user: Identity,
+    @Param('book', ParseUUIDPipe) book: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: UpdateReview,
+  ): Promise<void> {
+    return this.notebooks.updateReview(user.id, book, id, input)
   }
   @Delete(':book/pages/:id') @HttpCode(204) delete(
     @CurrentUser() user: Identity,

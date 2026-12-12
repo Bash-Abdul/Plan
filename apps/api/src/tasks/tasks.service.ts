@@ -12,7 +12,7 @@ import {
   requiredText,
   shiftDate,
 } from '../planner/dates.js'
-import { planSeries } from '../recurrence/recurrence.js'
+import { happensOn, planSeries } from '../recurrence/recurrence.js'
 import { SeriesService } from '../recurrence/series.service.js'
 import type { OccurrenceState, RepeatRule, SeriesPlan } from '../recurrence/recurrence.types.js'
 import { UsersService } from '../users/users.service.js'
@@ -147,6 +147,10 @@ export class TasksService {
     }
   }
 
+  unscheduledOpen(userId: string): Promise<{ id: string; title: string }[]> {
+    return this.repository.unscheduledOpen(userId)
+  }
+
   async unfinishedBefore(
     userId: string,
     day: string,
@@ -227,6 +231,53 @@ export class TasksService {
         a.id.localeCompare(b.id),
     )
     return { items: rows.slice(0, 300), truncated: rows.length > 300 || repeating.truncated }
+  }
+
+  async recurringDeadlines(
+    userId: string,
+    from: string,
+    to: string,
+  ): Promise<{
+    items: { id: string; title: string; date: string; occurrenceDate: string; completed: boolean }[]
+    truncated: boolean
+  }> {
+    requireRange(from, to)
+    const versions = await this.repository.deadlineVersions(userId, from, to)
+    const windows = versions.slice(0, 300).flatMap((version) => {
+      if (version.deadlineOffset === null) return []
+      const start = shiftDate(from, -version.deadlineOffset)
+      const end = shiftDate(to, -version.deadlineOffset)
+      const lower = [start, version.effectiveOn, version.startDate].sort()[2]
+      const upper = version.endsBefore && version.endsBefore < end ? version.endsBefore : end
+      return lower < upper ? [{ version, seriesId: version.seriesId, from: lower, to: upper }] : []
+    })
+    const states = new Map(
+      (await this.repository.deadlineStates(windows)).map(({ seriesId, date, status }) => [
+        seriesId + ':' + date,
+        status,
+      ]),
+    )
+    const items = []
+    for (const { version, from: start, to: end } of windows) {
+      for (
+        let occurrenceDate = start;
+        occurrenceDate < end;
+        occurrenceDate = shiftDate(occurrenceDate, 1)
+      ) {
+        if (!happensOn(version, occurrenceDate)) continue
+        const state = states.get(version.seriesId + ':' + occurrenceDate)
+        if (state === 'skipped') continue
+        items.push({
+          id: version.taskId,
+          title: version.title,
+          date: shiftDate(occurrenceDate, version.deadlineOffset ?? 0),
+          occurrenceDate,
+          completed: state === 'completed',
+        })
+      }
+    }
+    items.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+    return { items: items.slice(0, 300), truncated: items.length > 300 || versions.length > 300 }
   }
 
   async get(userId: string, id: string): Promise<Task> {

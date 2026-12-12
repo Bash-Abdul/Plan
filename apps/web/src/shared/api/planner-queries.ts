@@ -9,6 +9,8 @@ type PlannerDomain =
   | 'calendar'
   | 'routines'
   | 'today'
+  | 'schedule'
+  | 'assistance'
   | 'groceries'
   | 'self-care'
   | 'fitness'
@@ -25,7 +27,10 @@ export function usePlannerQuery<T>(domain: PlannerDomain, path: string, enabled 
       domain,
       path,
       preferences.timezone,
-      ...(domain === 'calendar' || domain === 'today'
+      ...(domain === 'calendar' ||
+      domain === 'today' ||
+      domain === 'schedule' ||
+      domain === 'assistance'
         ? modules
             .filter((setting) => setting.enabled)
             .map((setting) => setting.moduleId)
@@ -43,7 +48,7 @@ interface Write {
   body?: ApiOptions['body']
 }
 
-export function usePlannerWrite(domain: Exclude<PlannerDomain, 'today'>) {
+export function usePlannerWrite(domain: Exclude<PlannerDomain, 'today' | 'schedule'>) {
   const { account } = useWorkspace()
   const client = useQueryClient()
   return useMutation({
@@ -52,7 +57,9 @@ export function usePlannerWrite(domain: Exclude<PlannerDomain, 'today'>) {
       apiVoid(path, { method, body, accountId: account.id }),
     onSuccess: async () => {
       const affected: PlannerDomain[] =
-        domain === 'tasks' ? ['tasks', 'calendar', 'today'] : [domain, 'today']
+        domain === 'tasks'
+          ? ['tasks', 'calendar', 'today', 'schedule', 'assistance']
+          : [...new Set<PlannerDomain>([domain, 'today', 'schedule', 'assistance'])]
       await Promise.all(
         affected.map((key) => client.invalidateQueries({ queryKey: ['account', account.id, key] })),
       )

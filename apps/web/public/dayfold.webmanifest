@@ -1,0 +1,9 @@
+{
+  "id": "/",
+  "name": "Dayfold",
+  "short_name": "Dayfold",
+  "start_url": "/today",
+  "scope": "/",
+  "display": "standalone",
+  "icons": [{ "src": "/favicon.png", "sizes": "64x64", "type": "image/png" }]
+}

@@ -10,10 +10,30 @@ export interface PageRecord extends NotebookSummary {
   document: string
   revision: number
   updatedAt: Date
+  reviewDate: string | null
+  reviewedAt: Date | null
 }
 
+export type NoteReview = Pick<PageRecord, 'id' | 'title' | 'reviewDate' | 'reviewedAt'> & {
+  notebookId: string
+}
+const reviewFields = {
+  id: true,
+  notebookId: true,
+  title: true,
+  reviewDate: true,
+  reviewedAt: true,
+} as const
+
 const titleFields = { id: true, title: true } as const
-const details = { ...titleFields, document: true, revision: true, updatedAt: true } as const
+const details = {
+  ...titleFields,
+  document: true,
+  revision: true,
+  updatedAt: true,
+  reviewDate: true,
+  reviewedAt: true,
+} as const
 
 @Injectable()
 export class NotebookRepository {
@@ -108,6 +128,28 @@ export class NotebookRepository {
         })
       ).count > 0
     )
+  }
+
+  reviews(userId: string, from: string, to: string): Promise<NoteReview[]> {
+    return this.db.persistence.notebookPage.findMany({
+      where: { notebook: { userId }, reviewDate: { gte: from, lt: to } },
+      select: reviewFields,
+      orderBy: [{ reviewDate: 'asc' }, { id: 'asc' }],
+      take: 201,
+    })
+  }
+
+  async saveReview(
+    userId: string,
+    notebookId: string,
+    id: string,
+    reviewDate: string | null,
+    reviewedAt: Date | null,
+  ): Promise<void> {
+    await this.db.persistence.notebookPage.update({
+      where: { id, notebookId, notebook: { userId } },
+      data: { reviewDate, reviewedAt },
+    })
   }
 
   async deletePage(userId: string, notebookId: string, id: string): Promise<boolean> {

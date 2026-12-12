@@ -1,6 +1,7 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { QueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../../shared/api/client'
+import { removeBrowserPush } from '../notifications/push/browser-push'
 import { sessionKey } from '../../shared/api/query-client'
 
 export interface Account {
@@ -43,6 +44,10 @@ export function useAuthAction(action: 'login' | 'register' | 'logout') {
   return useMutation({
     mutationFn: async (input?: { email: string; password: string; name?: string }) => {
       const path = { login: 'sign-in/email', register: 'sign-up/email', logout: 'sign-out' }[action]
+      if (action === 'logout') {
+        const accountId = client.getQueryData<Account | null>(sessionKey)?.id
+        await removeBrowserPush(accountId).catch(() => undefined)
+      }
       await api<unknown>('/auth/' + path, { method: 'POST', body: input })
     },
     onSuccess: async () => {

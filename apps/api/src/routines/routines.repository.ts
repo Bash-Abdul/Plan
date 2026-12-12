@@ -81,7 +81,7 @@ export class RoutinesRepository {
   update(
     userId: string,
     id: string,
-    fields: Partial<RuleFields> & { retired?: boolean },
+    fields: Partial<RuleFields> & { retired?: boolean; seriesId?: string | null },
   ): Promise<RuleRecord> {
     return this.db.persistence.rule.update({
       where: { id, userId },

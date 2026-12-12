@@ -26,8 +26,12 @@ Existing browser-local planner payloads remain available for separately authoris
 
 ## Personalised workspaces
 
+Calendar can show dated planner activities from enabled modules and filter those domains independently of navigation. Scheduled dates and deadlines have separate meanings. Optional shopping dates and explicit note reviews appear only when a user schedules them. Automatic billing is a payment designation. A bill remains expected until the user confirms a payment.
+
 Today is permanent. Tasks, Calendar, Groceries, Self-care, Fitness, Notebook, Money and Rules are optional modules. Users can choose modules during onboarding, enable or disable them later, reorder navigation and give modules custom display names. Categories, routines and trackers remain configurable within their respective domains.
 
 Disabling a module hides it from navigation and excludes its records from visible Today schedules, reminders, summaries and completion calculations. Its schedules, recurrence rules and completion history remain intact. Re-enabling it restores access to those records and their history. Reminders are suppressed while the source module is disabled. Re-enabling the module resumes future eligible reminders. Historical progress views retain their source records and apply current visibility when deriving Today totals. The inbox keeps previous notifications and marks links unavailable when their source is hidden or removed.
 
 Onboarding saves module choices before offering a skippable mascot-led tour. The tour introduces Today and the enabled modules with examples. Existing accounts can replay it from Workspace Settings. Onboarding and workspace settings apply the saved order and labels to navigation and handle direct links to disabled modules. Today excludes disabled sources from its schedules, summaries and progress calculations.
+
+Today surfaces a short list of unresolved conditions such as overdue tasks, upcoming payments and scheduling conflicts. Assistance preferences control which planner domains, briefings and channels are eligible. Browser alerts use generic copy, and turning an assistance channel off leaves manual reminder settings separate.

@@ -84,6 +84,7 @@ function MoneyForm({
           title: read('title'),
           category: income ? (entry?.category ?? null) : read('category') || null,
           ...(income ? { source: read('source') || null } : {}),
+          ...(draft.kind === 'bill' ? { automaticPayment: form.has('automaticPayment') } : {}),
           date: read('date'),
           currency: entryCurrency,
           amountMinor,
@@ -147,10 +148,20 @@ function MoneyForm({
           </fieldset>
         )}
         {draft.kind === 'bill' && (
-          <RecurrenceFields
-            compact
-            initial={entry?.repeat ?? (!entry ? { frequency: 'monthly' } : null)}
-          />
+          <>
+            <label className="module-check">
+              <input
+                name="automaticPayment"
+                type="checkbox"
+                defaultChecked={entry?.automaticPayment}
+              />
+              Automatic payment
+            </label>
+            <RecurrenceFields
+              compact
+              initial={entry?.repeat ?? (!entry ? { frequency: 'monthly' } : null)}
+            />
+          </>
         )}
         <label>
           <span>Amount ({amountCurrency})</span>

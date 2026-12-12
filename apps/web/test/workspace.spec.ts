@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createECDH, randomBytes, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -525,6 +525,42 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
 
 test('persists the Stage 4 domain records after reload', async ({ page, browser, baseURL }) => {
   const email = `dayfold-${randomUUID()}@example.com`
+  const testPush = process.env.DAYFOLD_BROWSER_PUSH_CAPTURE === '1'
+  if (testPush) {
+    const key = createECDH('prime256v1')
+    await page.addInitScript(
+      ({ id, auth, publicKey }) => {
+        let subscribed = false
+        const details = {
+          endpoint: 'https://fcm.googleapis.com/fcm/send/' + id,
+          expirationTime: null,
+          keys: { auth, p256dh: publicKey },
+        }
+        const subscription = {
+          endpoint: details.endpoint,
+          toJSON: () => details,
+          async unsubscribe() {
+            subscribed = false
+            return true
+          },
+        }
+        Object.defineProperty(PushManager.prototype, 'getSubscription', {
+          value: async () => (subscribed ? subscription : null),
+        })
+        Object.defineProperty(PushManager.prototype, 'subscribe', {
+          value: async () => {
+            subscribed = true
+            return subscription
+          },
+        })
+      },
+      {
+        id: randomUUID(),
+        auth: randomBytes(16).toString('base64url'),
+        publicKey: key.generateKeys().toString('base64url'),
+      },
+    )
+  }
   await page.goto('/register')
   await register(page, 'Domain workflow', email)
   await page.getByRole('button', { name: /^Continue with/ }).click()
@@ -595,6 +631,17 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await page.getByRole('button', { name: 'Complete Lunch walk' }).click()
   await expect(page.getByTitle('Logged', { exact: true })).toBeVisible()
   await page.getByRole('navigation').getByRole('link', { name: 'Calendar', exact: true }).click()
+  const grid = page.locator('.calendar-grid')
+  await expect(grid.getByRole('link', { name: 'Lunch walk', exact: true })).toBeVisible()
+  await page.getByText('Calendar filters', { exact: true }).click()
+  const calendarFitness = page.getByRole('checkbox', { name: 'Fitness', exact: true })
+  await calendarFitness.click()
+  await expect(calendarFitness).not.toBeChecked()
+  await expect(grid.getByRole('link', { name: 'Lunch walk', exact: true })).toHaveCount(0)
+  await calendarFitness.click()
+  await expect(calendarFitness).toBeChecked()
+  await expect(grid.getByRole('link', { name: 'Lunch walk', exact: true })).toBeVisible()
+  await page.getByText('Calendar filters', { exact: true }).click()
   await page.getByRole('button', { name: 'Day', exact: true }).click()
   const workoutRow = page.locator('.calendar-agenda-row').filter({ hasText: 'Lunch walk' })
   await expect(workoutRow.getByText(/12:30\s*pm/i)).toBeVisible()
@@ -663,6 +710,15 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await page.getByRole('combobox', { name: 'Holidays' }).selectOption('off')
   await expect(holidays.getByText('2nd January (substitute day)', { exact: true })).toHaveCount(0)
 
+  await page.goto('/settings/notifications')
+  await expect(page.getByRole('checkbox', { name: 'Automatic assistance' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Email assistance' })).not.toBeChecked()
+  await page.getByRole('combobox', { name: 'Assistance level' }).selectOption('essential')
+  await page.getByRole('button', { name: 'Save assistance settings' }).click()
+  await expect(page.getByText('Assistance settings saved.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('combobox', { name: 'Assistance level' })).toHaveValue('essential')
+
   await page.getByRole('navigation').getByRole('link', { name: 'Notebook' }).click()
   await page.getByRole('button', { name: '+ New notebook' }).click()
   const book = page.getByRole('dialog', { name: 'New notebook' })
@@ -725,6 +781,23 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await expect(page.locator('.today-summary').getByText('12:30 · 30 min')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toHaveCount(0)
   await expect(page.locator('.coming-calendar')).toBeVisible()
+  await page.getByRole('button', { name: '+ Add task', exact: true }).click()
+  const overdueForm = page.getByRole('dialog', { name: 'Add task' })
+  await overdueForm.getByLabel('Name', { exact: true }).fill('Overdue form')
+  await overdueForm.getByText('More options').click()
+  await overdueForm.getByLabel('Deadline').fill('2020-01-01')
+  await overdueForm.getByRole('button', { name: 'Add task', exact: true }).click()
+  const insights = page.locator('section').filter({
+    has: page.getByRole('heading', { name: 'Needs your attention' }),
+  })
+  await expect(insights.getByRole('link', { name: '1 overdue task' })).toBeVisible()
+  await page.reload()
+  await expect(insights.getByRole('link', { name: '1 overdue task' })).toBeVisible()
+  await page
+    .locator('.today-summary')
+    .getByRole('button', { name: 'Overdue form', exact: true })
+    .click()
+  await expect(insights.getByRole('link', { name: '1 overdue task' })).toHaveCount(0)
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Reopen Updated workout', exact: true }).click()
   const completeWorkout = page.getByRole('button', {
@@ -778,6 +851,42 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
       )
     }),
   ).toBe(true)
+
+  if (testPush) {
+    await page.goto('/settings/notifications')
+    if (await page.evaluate(() => Notification.permission === 'denied')) {
+      await expect(page.getByRole('button', { name: 'Subscribe this browser' })).toBeDisabled()
+    }
+    await page.addInitScript(() => {
+      Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+    })
+    await page.reload()
+    const pushEnabled = page.getByRole('checkbox', { name: 'Browser push', exact: true })
+    await expect(pushEnabled).not.toBeChecked()
+    await pushEnabled.check()
+    await page.getByRole('button', { name: 'Save assistance settings' }).click()
+    await expect(page.getByText('Assistance settings saved.')).toBeVisible()
+    const subscribe = page.getByRole('button', { name: 'Subscribe this browser' })
+    await expect(subscribe).toBeEnabled()
+    await subscribe.click()
+    await expect(page.getByText('This browser is subscribed.', { exact: true })).toBeVisible()
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.getRegistration('/')
+          return Boolean(registration?.active?.scriptURL.includes('/dayfold-push.js'))
+        }),
+      )
+      .toBe(true)
+    const removed = page.waitForResponse(
+      (response) =>
+        response.url().includes('/push/subscriptions/') && response.request().method() === 'DELETE',
+    )
+    await page.getByRole('link', { name: 'Profile', exact: true }).click()
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    expect((await removed).status()).toBe(204)
+    await expect(page).toHaveURL(/\/login$/)
+  }
 
   const fresh = await browser.newContext({ baseURL })
   try {

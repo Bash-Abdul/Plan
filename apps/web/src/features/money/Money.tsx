@@ -3,7 +3,11 @@ import { useState } from 'react'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
 import { asDate, dateKey, shift } from '../../shared/planner/model'
-import { datesInWeek, usePlannerDate } from '../../shared/planner/planner-date'
+import {
+  datesInWeek,
+  usePlannerDate,
+  usePlannerRecordLink,
+} from '../../shared/planner/planner-date'
 import { Add, Card, DateBar, Empty, Segment, Toggle } from '../../shared/ui/planner-ui'
 import { useWorkspace } from '../workspace/workspace-context'
 import { formatMoney, spendingColor } from './money-api'
@@ -28,6 +32,7 @@ export function Money() {
     preferences: { currency, locale },
   } = useWorkspace()
   const { day, today, setDay, firstDay } = usePlannerDate()
+  const link = usePlannerRecordLink()
   const [view, setView] = useState<'Month' | 'Week'>('Month')
   const [draft, setDraft] = useState<MoneyDraft>()
   const [budgetDraft, setBudgetDraft] = useState<CurrencyTotal>()
@@ -41,6 +46,8 @@ export function Money() {
     '/money?from=' + from + '&to=' + to + (monthly ? '&month=' + month : ''),
   )
   const write = usePlannerWrite('money')
+  const activeDraft =
+    draft ?? (link.recordId ? { kind: 'bill' as const, id: link.recordId, date: day } : undefined)
   const localDate = (date: string, options: Intl.DateTimeFormatOptions) =>
     asDate(date).toLocaleDateString(locale, options)
   const short = (date: string) => localDate(date, { day: 'numeric', month: 'short' })
@@ -251,7 +258,16 @@ export function Money() {
           </div>
         </>
       )}
-      {draft && <MoneyEditor draft={draft} currency={currency} close={() => setDraft(undefined)} />}
+      {activeDraft && (
+        <MoneyEditor
+          draft={activeDraft}
+          currency={currency}
+          close={() => {
+            setDraft(undefined)
+            link.clear()
+          }}
+        />
+      )}
       {budgetDraft && (
         <BudgetEditor
           month={month}

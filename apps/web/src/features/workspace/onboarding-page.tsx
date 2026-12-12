@@ -22,6 +22,9 @@ export function OnboardingPage() {
           onFinish={() => completion.mutate()}
           busy={completion.isPending}
         />
+        <p className="muted">
+          You can adjust automatic assistance anytime in Notifications settings.
+        </p>
         {completion.error && <ErrorNotice error={completion.error} />}
       </div>
     )

@@ -34,6 +34,8 @@ Groceries owns list items and meal plans. Self-care uses the Rules series for ac
 
 ## Background delivery
 
+The Stage 4B schedule service composes bounded projections from the owning domain services. It carries separate time and deadline semantics and does not own planner tables. Calendar filters the projection locally and schedule queries are invalidated by canonical writes. See [ADR 0005](adr/0005-unified-read-schedule.md).
+
 Stage 3C uses pg-boss in the same PostgreSQL database and a separate Nest worker process. Domain repositories persist reminder definitions and deliveries. Transactional enqueue couples durable work to delivery writes. The worker rechecks source state before writing account-owned inbox rows or delivering email. Better Auth retains ownership of verification and password reset. Resend webhooks are signed and stored as a minimal delivery ledger. See [ADR 0003](adr/0003-postgres-jobs-and-email.md).
 
 ## Future integration
@@ -47,3 +49,7 @@ Before importing LocalStorage data, provide a user-initiated export and a previe
 ## Known debt
 
 See [Stage 1 assessment](STAGE-1.md) for preserved prototype limitations and verification boundaries. Structural separation is a foundation, not a claim that this frontend is production-ready.
+
+Assistance reuses the same worker and PostgreSQL-backed queue. The policy engine evaluates account-scoped projections and generates briefings, inbox notices and transient Today insights. External delivery uses a separate channel reservation keyed by account and reporting period or occurrence. Provider calls revalidate current consent and source state. See [assistance delivery](design/lld/assistance-delivery.md).
+
+The browser push transport uses VAPID and a narrow browser-provider allowlist. The service worker can display generic alerts after an authenticated owner check. Opening a notification checks ownership again and navigates only to Dayfold planner routes. See [ADR 0006](adr/0006-deterministic-assistance-delivery.md) and [Web Push lifecycle](design/lld/web-push.md).

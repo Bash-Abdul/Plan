@@ -124,3 +124,53 @@
   max-height: 24rem;
   overflow-y: auto;
 }
+
+.calendar-domain-filter {
+  position: relative;
+}
+
+.calendar-domain-filter summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.calendar-domain-filter fieldset {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-start: 0;
+  min-width: 10rem;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.calendar-domain-filter label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 3px;
+}
+
+.calendar-cell .schedule-chip {
+  background: var(--tint-sky);
+  color: var(--ink);
+}
+
+.calendar-cell .schedule-chip-tasks,
+.calendar-cell .schedule-chip-money {
+  background: var(--tint-honey);
+}
+
+.calendar-cell .schedule-chip-self-care {
+  background: var(--tint-rose);
+}
+
+.calendar-cell :is(.schedule-chip-fitness, .schedule-chip-groceries) {
+  background: var(--tint-leaf);
+}
+
+.calendar-cell :is(.schedule-chip-notebook, .schedule-chip-rules) {
+  background: var(--tint-lilac);
+}

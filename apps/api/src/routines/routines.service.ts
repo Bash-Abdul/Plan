@@ -30,16 +30,19 @@ function fields(input: WriteRule): RuleFields {
 }
 
 function schedule(input: WriteRule): SeriesPlan | null {
-  if (input.kind === 'commitment') {
-    if (input.startDate || input.repeat || input.time || input.steps?.length) {
-      throw new BadRequestException('Commitments do not have a schedule or checklist')
-    }
+  if (input.kind === 'commitment' && !input.startDate) {
+    if (input.repeat || input.time || input.steps?.length)
+      throw new BadRequestException('Choose a start date for this commitment')
     return null
   }
   if (!input.startDate) throw new BadRequestException('Choose a start date')
   if (input.kind !== 'routine' && input.steps?.length)
     throw new BadRequestException('Use a routine for a checklist')
-  return planSeries(input.startDate, input.repeat ?? { frequency: 'daily' }, { time: input.time })
+  return planSeries(
+    input.startDate,
+    input.repeat ?? { frequency: input.kind === 'commitment' ? 'once' : 'daily' },
+    { time: input.time },
+  )
 }
 
 function stepIsActive(step: Step, date: string): boolean {
@@ -144,10 +147,12 @@ export class RoutinesService {
   async get(userId: string, id: string): Promise<Rule> {
     const row = await this.repository.find(userId, id)
     if (!row) throw new NotFoundException('Rule or routine not found')
-    const [plan, steps] = await Promise.all([
+    const [latestPlan, steps] = await Promise.all([
       row.seriesId ? this.series.latestPlan(row.seriesId) : null,
       row.kind === 'routine' ? this.repository.activeSteps(id) : [],
     ])
+    const plan =
+      row.kind === 'commitment' && latestPlan?.endsBefore && !row.retired ? null : latestPlan
     return {
       ...row,
       startDate: plan?.startDate ?? null,
@@ -219,7 +224,12 @@ export class RoutinesService {
         await this.series.revise(rule.seriesId, shiftDate(today, 1), plan)
         await this.replaceSteps(rule, rule.steps, input.steps ?? [], today)
       }
-      await this.repository.update(userId, id, fields(input))
+      const seriesId =
+        plan && !rule.seriesId ? await this.series.create(userId, plan) : rule.seriesId
+      if (!plan && rule.startDate && rule.seriesId && input.startDate === null) {
+        await this.series.retire(rule.seriesId, today)
+      }
+      await this.repository.update(userId, id, { ...fields(input), seriesId })
       return this.get(userId, id)
     })
   }

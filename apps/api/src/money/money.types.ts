@@ -17,6 +17,7 @@ export interface MoneyRecord extends MoneyFields<bigint> {
   kind: MoneyKind
   seriesId: string | null
   retired: boolean
+  automaticPayment: boolean
 }
 
 export interface MoneyEntry extends MoneyFields {
@@ -26,6 +27,7 @@ export interface MoneyEntry extends MoneyFields {
   paid: boolean
   recurring: boolean
   editable: boolean
+  automaticPayment: boolean
 }
 
 export interface CurrencyTotal {

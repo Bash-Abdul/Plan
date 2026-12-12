@@ -1,3 +1,5 @@
+import { createECDH } from 'node:crypto'
+
 export const ENV = Symbol('ENV')
 
 export class EnvironmentError extends Error {}
@@ -17,6 +19,7 @@ export interface Environment {
   port: number
   bodyLimitBytes: number
   workerConcurrency: number
+  push: PushConfiguration | null
   email: {
     provider: 'capture' | 'resend'
     key?: string
@@ -24,6 +27,39 @@ export interface Environment {
     from: string
     webOrigin: string
   }
+}
+
+export interface PushConfiguration {
+  subject: string
+  publicKey: string
+  privateKey: string
+}
+
+function pushConfiguration(env: NodeJS.ProcessEnv): PushConfiguration | null {
+  const {
+    WEB_PUSH_SUBJECT: subject,
+    WEB_PUSH_PUBLIC_KEY: publicKey,
+    WEB_PUSH_PRIVATE_KEY: privateKey,
+  } = env
+  if (!subject && !publicKey && !privateKey) return null
+  if (!subject || !/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(subject))
+    throw new EnvironmentError('WEB_PUSH_SUBJECT must be a mailto contact URI')
+  if (
+    !publicKey ||
+    !privateKey ||
+    !/^[A-Za-z0-9_-]{87}$/.test(publicKey) ||
+    !/^[A-Za-z0-9_-]{43}$/.test(privateKey)
+  )
+    throw new EnvironmentError('Configure both WEB_PUSH keys in base64url format')
+  try {
+    const key = createECDH('prime256v1')
+    key.setPrivateKey(Buffer.from(privateKey, 'base64url'))
+    if (key.getPublicKey().toString('base64url') === publicKey)
+      return { subject, publicKey, privateKey }
+  } catch {
+    // OpenSSL diagnostics can contain configuration values.
+  }
+  throw new EnvironmentError('WEB_PUSH keys must be a valid VAPID key pair')
 }
 
 function required(env: NodeJS.ProcessEnv, key: string): string {
@@ -115,6 +151,7 @@ export function loadEnvironment(env: NodeJS.ProcessEnv): Environment {
     logLevel,
     bodyLimitBytes,
     workerConcurrency,
+    push: pushConfiguration(env),
     email: { provider, key, webhook, from, webOrigin },
   }
 }

@@ -9,4 +9,6 @@ export interface NotePage extends NotebookSummary {
   revision: number
   document: JSONContent
   updatedAt: string
+  reviewDate: string | null
+  reviewedAt: string | null
 }

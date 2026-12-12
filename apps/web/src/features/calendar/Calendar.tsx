@@ -13,6 +13,9 @@ import type { CalendarEvent, CalendarPage } from './calendar-api'
 import { CalendarDay } from './calendar-day'
 import { holidayRegions, holidaysInRange, readHolidayRegion } from './calendar-holidays'
 import { calendarList } from './calendar-list'
+import { MODULES } from '../workspace/workspace-api'
+import { activityLabels } from './schedule-api'
+import type { SchedulePage } from './schedule-api'
 import { EventEditor } from './event-editor'
 import './calendar-day.css'
 
@@ -36,6 +39,7 @@ export function Calendar() {
   const link = usePlannerRecordLink()
   const [params, setParams] = useSearchParams()
   const selectedView = params.get('view')
+  const hiddenDomains = new Set(params.get('hide')?.split(',') ?? [])
   const view = selectedView === 'day' ? 'Day' : selectedView === 'week' ? 'Week' : 'Month'
   const holidayRegion = readHolidayRegion(params.get('holidays'))
   const [editor, edit] = useState<{ day: string; event?: CalendarEvent } | null>(null)
@@ -61,7 +65,8 @@ export function Calendar() {
     (event) =>
       event.displayStart < monthTo &&
       event.displayEnd > monthFrom &&
-      event.occurrenceState !== 'skipped',
+      event.occurrenceState !== 'skipped' &&
+      !hiddenDomains.has('calendar'),
   )
   const highlighted =
     view === 'Day'
@@ -81,8 +86,22 @@ export function Calendar() {
     (query.data?.events ?? []).filter(
       (event) => event.displayStart <= date && event.displayEnd > date,
     )
-  const tasks = (date: string) =>
-    (query.data?.tasks ?? []).filter((task) => task.scheduledDate === date)
+  const schedule = usePlannerQuery<SchedulePage>(
+    'schedule',
+    '/schedule?' + new URLSearchParams({ from, to }),
+  )
+  const activities = (date: string) =>
+    (schedule.data?.items ?? []).filter(
+      (item) => item.date <= date && item.endDate > date && !hiddenDomains.has(item.domain),
+    )
+  function toggleDomain(domain: string): void {
+    if (hiddenDomains.has(domain)) hiddenDomains.delete(domain)
+    else hiddenDomains.add(domain)
+    const next = new URLSearchParams(params)
+    if (hiddenDomains.size) next.set('hide', [...hiddenDomains].sort().join(','))
+    else next.delete('hide')
+    setParams(next)
+  }
   function changeView(nextView: View, selectedDay = day): void {
     if (nextView === view && selectedDay === day) return
     const next = new URLSearchParams(params)
@@ -134,6 +153,24 @@ export function Calendar() {
           next={() => navigate(1)}
           reset={() => setDay(today)}
         />
+        {schedule.data && (
+          <details className="calendar-domain-filter">
+            <summary className="pill">Calendar filters</summary>
+            <fieldset>
+              <legend>Show in Calendar</legend>
+              {schedule.data.domains.map((domain) => (
+                <label key={domain}>
+                  <input
+                    type="checkbox"
+                    checked={!hiddenDomains.has(domain)}
+                    onChange={() => toggleDomain(domain)}
+                  />
+                  {MODULES[domain]}
+                </label>
+              ))}
+            </fieldset>
+          </details>
+        )}
         <label className="calendar-holiday-setting">
           Holidays
           <select
@@ -175,12 +212,10 @@ export function Calendar() {
                     </div>
                   ))}
                   {days.map((date) => {
-                    const datedEvents = events(date)
-                    const datedTasks = tasks(date)
+                    const datedActivities = activities(date)
                     const datedHolidays = holidays.filter((holiday) => holiday.date === date)
                     const plannerSlots = Math.max(0, 3 - datedHolidays.length)
-                    const overflow =
-                      datedHolidays.length + datedEvents.length + datedTasks.length - 3
+                    const overflow = datedHolidays.length + datedActivities.length - 3
                     return (
                       <section
                         key={date}
@@ -214,27 +249,17 @@ export function Calendar() {
                             {holiday.title}
                           </button>
                         ))}
-                        {datedEvents.slice(0, plannerSlots).map((event) => (
-                          <button
-                            key={event.id + (event.occurrenceDate ?? '')}
-                            className="event-chip blue"
-                            onClick={() => edit({ day: date, event })}
+                        {datedActivities.slice(0, plannerSlots).map((item) => (
+                          <Link
+                            key={item.key}
+                            className={'event-chip schedule-chip schedule-chip-' + item.domain}
+                            title={activityLabels[item.kind] + ': ' + item.title}
+                            to={item.href}
                           >
-                            {event.title}
-                            {event.occurrenceState === 'skipped' && ' · Skipped'}
-                          </button>
+                            {item.deadline ? 'Due · ' : ''}
+                            {item.title}
+                          </Link>
                         ))}
-                        {datedTasks
-                          .slice(0, Math.max(0, plannerSlots - datedEvents.length))
-                          .map((task) => (
-                            <Link
-                              key={task.id + (task.occurrenceDate ?? '')}
-                              className="event-chip amber"
-                              to={'/tasks?date=' + date}
-                            >
-                              {task.title}
-                            </Link>
-                          ))}
                         {overflow > 0 && (
                           <button className="more-events" onClick={() => changeView('Day', date)}>
                             +{overflow} more
@@ -274,15 +299,37 @@ export function Calendar() {
           )}
         </>
       )}
+      {schedule.data?.truncated && (
+        <p className="muted" role="status">
+          Some activities are hidden by the display limit. Select a shorter period.
+        </p>
+      )}
+      {view !== 'Day' && schedule.isPending && <Loading label="Loading schedule…" />}
+      {view !== 'Day' && schedule.error && (
+        <RequestFailure error={schedule.error} retry={() => void schedule.refetch()} />
+      )}
       {view === 'Day' && (
         <CalendarDay
           day={day}
-          events={events(day)}
-          tasks={tasks(day)}
+          entries={activities(day)}
           holidays={holidays}
-          calendarPending={query.isPending}
-          calendarUnavailable={query.isError && !query.data}
-          editEvent={(event) => edit({ day, event })}
+          pending={schedule.isPending}
+          error={schedule.error}
+          retry={() => void schedule.refetch()}
+          editEvent={(item) => {
+            const event = events(day).find(
+              (entry) =>
+                entry.id === item.sourceId &&
+                (entry.occurrenceDate ?? null) === item.occurrenceDate,
+            )
+            if (event) edit({ day, event })
+            else
+              setParams((current) => {
+                const next = new URLSearchParams(current)
+                next.set('record', item.sourceId)
+                return next
+              })
+          }}
         />
       )}
       {editor && !editor.event && <EventEditor day={editor.day} close={() => edit(null)} />}
