@@ -21,13 +21,18 @@ async function openModule(page: Page, name: string): Promise<void> {
     return
   }
   const inPlan = ['Calendar', 'Agenda', 'Tasks'].includes(name)
+  const contextual = page
+    .getByRole('navigation', { name: inPlan ? 'Plan sections' : 'My Life sections' })
+    .getByRole('link', { name, exact: true })
+  if (await contextual.isVisible()) {
+    await contextual.click()
+    return
+  }
   await primaryNav(page)
     .getByRole('link', { name: inPlan ? 'Plan' : 'My Life', exact: true })
     .click()
-  const sections = inPlan
-    ? page.getByRole('navigation', { name: 'Plan sections' })
-    : page.getByRole('main')
-  await sections.getByRole('link', { name, exact: true }).click()
+  if (inPlan) await contextual.click()
+  else await page.getByRole('main').getByRole('link', { name, exact: true }).click()
 }
 
 async function openSettings(page: Page): Promise<void> {
@@ -964,13 +969,14 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
     expect(await other.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     )
-    await other.goto('/notebook')
+    await openModule(other, 'Notes')
     await expect(other.getByText('Weekend plans', { exact: true })).toBeVisible()
     expect(await other.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     )
-    await other.goto('/settings/profile')
-    const download = other.waitForEvent('download')
+    await other.getByLabel('Account menu', { exact: true }).click()
+    await other.locator('.account-menu').getByRole('link', { name: 'Profile', exact: true }).click()
+    const download = other.waitForEvent('download', { timeout: 15_000 })
     await other.getByRole('button', { name: 'Download my data' }).click()
     expect((await download).suggestedFilename()).toBe('dayfold-account.json')
     const deleteAccount = other.getByRole('button', { name: 'Delete account', exact: true })
