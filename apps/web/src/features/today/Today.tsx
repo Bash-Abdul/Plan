@@ -1,12 +1,25 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, Check, ChevronDown, Pencil, Sun } from 'lucide-react'
+import {
+  ArrowRight,
+  CalendarDays,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardList,
+  CreditCard,
+  Droplet,
+  Dumbbell,
+  HeartPulse,
+  MoreHorizontal,
+  Plus,
+  RefreshCw,
+  Utensils,
+} from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
-import dayfoldMascot from '../../assets/dayfold-mascot.png'
 import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
 import { asDate, shift } from '../../shared/planner/model'
-import { PlannerWeek, usePlannerDate } from '../../shared/planner/planner-date'
-import { Add, Bar, Card, Empty, Toggle } from '../../shared/ui/planner-ui'
+import { usePlannerDate } from '../../shared/planner/planner-date'
+import { Bar, Card, Empty, Toggle } from '../../shared/ui/planner-ui'
 import type { SchedulePage } from '../calendar/schedule-api'
 import { activityLabels, scheduledTaskToggle } from '../calendar/schedule-api'
 import type { CalendarEvent } from '../calendar/calendar-api'
@@ -19,9 +32,11 @@ import { CheckInTrackers } from '../self-care/check-ins'
 import type { RuleOccurrence } from '../rules/rule-api'
 import { RuleOccurrenceContent, RuleOccurrenceSteps } from '../rules/rule-occurrence'
 import { taskToggle } from '../tasks/task-api'
-import type { Task } from '../tasks/task-api'
+import type { Task, TaskPage } from '../tasks/task-api'
+import { EventEditor } from '../calendar/event-editor'
+import { formatMoney } from '../money/money-api'
+import { TodayHeader, TodayBriefing } from './today-header'
 import { TaskEditor } from '../tasks/task-editor'
-import { TaskRow } from '../tasks/task-row'
 import { useModules } from '../workspace/workspace-api'
 import { useWorkspace } from '../workspace/workspace-context'
 import { AssistanceIntroduction } from '../assistance/assistance-introduction'
@@ -65,6 +80,27 @@ type Draft = { id?: string; occurrenceDate?: string }
 const percent = ({ completed, total }: Progress) =>
   total ? Math.round((100 * completed) / total) : 0
 const noProgress: Progress = { completed: 0, total: 0 }
+const scheduleIcons = {
+  projection: ClipboardList,
+  task: ClipboardList,
+  event: CalendarDays,
+  workout: Dumbbell,
+  meal: Utensils,
+  habit: CheckCircle2,
+  routine: HeartPulse,
+  activity: HeartPulse,
+  commitment: CheckCircle2,
+} as const
+
+function elapsedMinutes(start: string | null, end: string | null): string | undefined {
+  if (!start || !end) return undefined
+  const minutes = Math.round((Date.parse(end) - Date.parse(start)) / 60_000)
+  if (minutes < 1) return undefined
+  const hours = Math.floor(minutes / 60)
+  return [hours ? hours + 'h' : '', minutes % 60 ? (minutes % 60) + ' min' : '']
+    .filter(Boolean)
+    .join(' ')
+}
 
 export function Today() {
   const date = usePlannerDate()
@@ -73,15 +109,21 @@ export function Today() {
   const { account, preferences } = useWorkspace()
   const modules = useModules(account.id).data?.modules ?? []
   const [draft, setDraft] = useState<Draft>()
+  const [eventDraft, setEventDraft] = useState<string>()
   const query = usePlannerQuery<Dashboard>('today', '/today?date=' + date.day)
   const unified = usePlannerQuery<SchedulePage>(
     'schedule',
-    '/schedule?' + new URLSearchParams({ from: date.day, to: shift(date.day, 1) }),
+    '/schedule?' + new URLSearchParams({ from: date.day, to: shift(date.day, 8) }),
   )
   const save = usePlannerWrite('tasks')
   const training = usePlannerWrite('fitness')
   const ruleWrite = usePlannerWrite('routines')
   const permitted = new Set(modules.filter((entry) => entry.enabled).map((entry) => entry.moduleId))
+  const openTasks = usePlannerQuery<TaskPage>(
+    'tasks',
+    '/tasks?status=open&limit=100',
+    date.day === date.today && permitted.has('tasks'),
+  )
   const data = query.data?.date === date.day && !query.isPlaceholderData ? query.data : undefined
   const enabled = data?.enabled.filter((id) => permitted.has(id)) ?? []
   const formatDate = (day: string, options: Intl.DateTimeFormatOptions) =>
@@ -97,18 +139,58 @@ export function Today() {
     (sum, row) => ({ completed: sum.completed + row.completed, total: sum.total + row.total }),
     noProgress,
   )
-  const summaries = status.filter(({ id }) => id !== 'calendar' && id !== 'rules')
   const showTasks = enabled.includes('tasks')
   const showEvents = enabled.includes('calendar')
-  const comingUp =
-    showEvents && data
-      ? calendarList(
-          [...data.events, ...data.upcoming],
-          holidaysInRange(date.day, shift(date.day, 30), readHolidayRegion(holidaySetting)),
-          date.day,
-          holidaySetting,
-        )
-      : []
+  const events = showEvents && data ? [...data.events, ...data.upcoming] : []
+  const eventDates = new Map(
+    events.map((event) => ['event-' + event.id + ':' + (event.occurrenceDate ?? ''), event]),
+  )
+  const eventTime = (event: CalendarEvent) =>
+    event.displayStart < date.day || !event.startsAt
+      ? null
+      : new Intl.DateTimeFormat(preferences.locale, {
+          timeZone: preferences.timezone,
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+        }).format(new Date(event.startsAt))
+  const dueDate = (day: string) =>
+    day === date.today ? 'Today' : formatDate(day, { day: 'numeric', month: 'short' })
+  const comingUp = [
+    ...calendarList(
+      events,
+      showEvents
+        ? holidaysInRange(date.day, shift(date.day, 30), readHolidayRegion(holidaySetting))
+        : [],
+      date.day,
+      holidaySetting,
+    ).map((entry) => {
+      const event = eventDates.get(entry.key)
+      return {
+        ...entry,
+        metadata: [dueDate(entry.date), event && eventTime(event)].filter(Boolean).join(' · '),
+        kind: entry.holiday ? 'holiday' : 'event',
+      }
+    }),
+    ...(unified.data?.items ?? [])
+      .filter(
+        (entry) =>
+          permitted.has(entry.domain) &&
+          entry.date >= date.day &&
+          ((entry.kind === 'bill' && entry.state !== 'paid') || entry.kind === 'commitment'),
+      )
+      .map((entry) => ({
+        ...entry,
+        metadata: [
+          entry.payment &&
+            formatMoney(entry.payment.amountMinor, entry.payment.currency, preferences.locale),
+          dueDate(entry.date),
+          entry.time,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      })),
+  ].sort((a, b) => a.date.localeCompare(b.date))
   const showRoutines = enabled.includes('self-care')
   const showHabits = enabled.includes('rules')
   useEffect(() => {
@@ -120,18 +202,34 @@ export function Today() {
   const meals = enabled.includes('groceries') ? (data?.meals ?? []) : []
   const checkIn = showRoutines ? data?.checkIn : null
   const extraActivities = (unified.data?.items ?? []).filter(
-    ({ kind }) =>
-      kind === 'bill' ||
-      kind === 'review' ||
-      kind === 'shopping' ||
-      kind === 'commitment' ||
-      kind === 'activity' ||
-      kind === 'deadline',
+    ({ kind, domain, date: when }) =>
+      when === date.day &&
+      permitted.has(domain) &&
+      ['bill', 'review', 'shopping', 'commitment', 'deadline'].includes(kind),
   )
+  const backlog = data?.backlog ?? []
+  const backlogIds = new Set(backlog.map((task) => task.id))
+  const tasksWithoutTime = [
+    ...(data?.tasks ?? []).filter((task) => !task.scheduledDate && !backlogIds.has(task.id)),
+    ...(openTasks.data?.items ?? []).filter(
+      (task) =>
+        !task.scheduledDate &&
+        !task.seriesId &&
+        !backlogIds.has(task.id) &&
+        !data?.tasks.some((shown) => shown.id === task.id),
+    ),
+  ]
+  const responsibilities = [...backlog, ...tasksWithoutTime]
+  const carryOverCount = backlog.filter((task) =>
+    task.scheduledDate
+      ? task.scheduledDate < date.today
+      : Boolean(task.deadline && task.deadline < date.today),
+  ).length
   const schedule = [
     ...extraActivities.map((entry) => ({
       key: entry.key,
-      title: activityLabels[entry.kind] + ' · ' + entry.title,
+      title: entry.title,
+      metadata: activityLabels[entry.kind],
       time: entry.time,
       kind: 'projection' as const,
       done: entry.state === 'completed' || entry.state === 'paid',
@@ -149,6 +247,8 @@ export function Today() {
             title: task.title,
             time: task.scheduledTime,
             kind: 'task' as const,
+            metadata:
+              task.category?.name ?? (task.deadline ? 'Due ' + dueDate(task.deadline) : 'Task'),
             done: Boolean(task.completedAt),
             toggle:
               !task.seriesId || task.occurrenceDate
@@ -162,15 +262,10 @@ export function Today() {
       ? (data?.events ?? []).map((event) => ({
           key: 'event-' + event.id + event.occurrenceDate,
           title: event.title,
-          time:
-            event.displayStart < date.day || !event.startsAt
-              ? null
-              : new Intl.DateTimeFormat('en-GB', {
-                  timeZone: preferences.timezone,
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  hourCycle: 'h23',
-                }).format(new Date(event.startsAt)),
+          time: eventTime(event),
+          metadata: [event.category ?? 'Event', elapsedMinutes(event.startsAt, event.endsAt)]
+            .filter(Boolean)
+            .join(' · '),
           kind: 'event' as const,
           href: calendarDayHref(date.day, holidaySetting, event.id),
         }))
@@ -180,6 +275,7 @@ export function Today() {
       title: plan.title,
       time: plan.time,
       kind: 'workout' as const,
+      metadata: (plan.category ?? 'Wellbeing') + ' · ' + plan.duration + ' min',
       done: plan.logged,
       toggle: () => toggleWorkout(plan),
       busy: training.isPending,
@@ -190,15 +286,17 @@ export function Today() {
       title: meal.title,
       time: null,
       kind: 'meal' as const,
-      slot: meal.slot,
+      metadata: meal.slot,
     })),
     ...(showRoutines ? (data?.routines ?? []) : [])
-      .concat(showHabits ? (data?.habits ?? []) : [])
+      .concat(showHabits ? (data?.habits ?? []).filter((habit) => habit.time) : [])
       .map((item) => ({
         key: 'rule-' + item.id,
         title: item.title,
         time: item.time,
         kind: item.kind,
+        metadata:
+          item.kind === 'routine' ? 'Routine' : item.kind === 'habit' ? 'Habit' : 'Self-care',
         done: item.state === 'completed',
         routine: item.kind === 'routine' ? item : undefined,
         toggle:
@@ -233,68 +331,36 @@ export function Today() {
     })
   }
 
-  function taskRow(task: Task) {
+  function upcomingRow(entry: (typeof comingUp)[number]) {
+    const Icon = entry.kind === 'bill' ? CreditCard : CalendarDays
     return (
-      <TaskRow
-        key={task.id + (task.occurrenceDate ?? '')}
-        task={task}
-        disabled={save.isPending}
-        onToggle={() => save.mutate(taskToggle(task))}
-        onEdit={() => setDraft({ id: task.id, occurrenceDate: task.occurrenceDate })}
-        compact
-      />
+      <Link className="today-upcoming-row" to={entry.href} aria-label={entry.title} key={entry.key}>
+        <span className="today-activity-icon" data-kind={entry.kind}>
+          <Icon size={20} strokeWidth={1.6} aria-hidden="true" />
+        </span>
+        <div className="today-item-copy">
+          <strong>{entry.title}</strong>
+          <small>{entry.metadata}</small>
+        </div>
+        <span className="today-row-action">
+          <MoreHorizontal size={18} aria-hidden="true" />
+        </span>
+      </Link>
     )
   }
 
+  const showUpcoming = showEvents || permitted.has('money') || permitted.has('rules')
+  const scheduleTitle =
+    date.day === date.today
+      ? 'Today’s schedule'
+      : formatDate(date.day, { weekday: 'long' }) + ' schedule'
+  const eventCount = showEvents ? (data?.events.length ?? 0) : 0
+  const eventCountLabel = eventCount === 1 ? '1 event' : eventCount + ' events'
+  const openResponsibilityCount = responsibilities.filter((task) => !task.completedAt).length
+
   return (
-    <div className="today-page">
-      <section className="today-hero">
-        <div className="today-date">
-          <span className="today-label">
-            <Sun size={17} /> {date.day === date.today ? 'Today' : 'Day view'}
-          </span>
-          <h1>{formatDate(date.day, { weekday: 'long' })}</h1>
-          <time dateTime={date.day}>
-            {formatDate(date.day, { day: 'numeric', month: 'long', year: 'numeric' })}
-          </time>
-        </div>
-        <img className="today-mascot" src={dayfoldMascot} width={184} height={184} alt="" />
-        <div className="today-progress" aria-live="polite">
-          <h2>Daily progress</h2>
-          {data &&
-            (!data.progressComplete ? (
-              <p>There are too many activities to calculate a complete daily total.</p>
-            ) : overall.total ? (
-              <>
-                <p className="today-score">{percent(overall)}%</p>
-                <p>
-                  {overall.completed} of {overall.total} planned activities complete
-                </p>
-                <Bar value={percent(overall)} />
-              </>
-            ) : (
-              <p>No activities to complete for this day.</p>
-            ))}
-          {status.some((item) => item.total > 0) && (
-            <ul className="today-legend">
-              {status
-                .filter((item) => item.total > 0)
-                .map((item) => (
-                  <li key={item.id}>
-                    <span className="dot" style={{ background: 'var(--' + item.color + ')' }} />
-                    <span>{item.title}</span>
-                    <b>
-                      {item.completed}/{item.total}
-                    </b>
-                  </li>
-                ))}
-            </ul>
-          )}
-        </div>
-      </section>
-      <PlannerWeek {...date} />
-      {date.day === date.today && <AssistanceIntroduction />}
-      {date.day === date.today && <TodayInsights />}
+    <div className="today-page today-v2">
+      <TodayHeader date={date} />
       {query.isFetching && !data && <Loading label="Loading your day…" />}
       {query.error &&
         (data ? (
@@ -307,297 +373,423 @@ export function Today() {
       {ruleWrite.error && <ErrorNotice error={ruleWrite.error} />}
       {data && (
         <>
-          <div className="today-summaries">
-            {summaries.map((item) => (
+          <div className="today-layout">
+            <div className="today-main">
+              {date.day === date.today && (
+                <TodayBriefing
+                  day={date.day}
+                  planned={schedule.length}
+                  unfinished={openResponsibilityCount}
+                  calendar={showEvents}
+                  holidays={holidaySetting}
+                  canAddTask={showTasks}
+                  addTask={() => setDraft({})}
+                />
+              )}
               <Card
-                key={item.id}
-                title={item.title}
-                className={'today-summary today-summary-' + item.color}
+                title={scheduleTitle}
+                className="today-card today-schedule"
                 action={
-                  <strong className="summary-percent">
-                    {data.progress[item.id] ? percent(item) + '%' : '—'}
-                  </strong>
+                  (showTasks || showEvents) && (
+                    <details
+                      className="today-add-menu"
+                      onBlur={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget))
+                          event.currentTarget.open = false
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          event.currentTarget.open = false
+                          event.currentTarget.querySelector('summary')?.focus()
+                        }
+                      }}
+                    >
+                      <summary className="pill today-outline">
+                        <Plus size={17} aria-hidden="true" />
+                        Add
+                        <ChevronDown size={15} aria-hidden="true" />
+                      </summary>
+                      <div className="today-menu-panel">
+                        {showTasks && (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.currentTarget.closest('details')?.removeAttribute('open')
+                              setDraft({})
+                            }}
+                          >
+                            Add task
+                          </button>
+                        )}
+                        {showEvents && (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.currentTarget.closest('details')?.removeAttribute('open')
+                              setEventDraft(date.day)
+                            }}
+                          >
+                            Add event
+                          </button>
+                        )}
+                      </div>
+                    </details>
+                  )
                 }
               >
-                {data.progress[item.id] && (
-                  <>
-                    <Bar value={percent(item)} color={item.color} />
-                    {item.total > 0 && (
-                      <p className="summary-caption">
-                        {item.completed} of {item.total} done
-                      </p>
-                    )}
-                  </>
-                )}
-                {item.id === 'tasks' &&
-                  (!data.tasks.length ? <Empty>No tasks planned.</Empty> : data.tasks.map(taskRow))}
-                {item.id === 'fitness' &&
-                  (!workouts.length ? (
-                    <Empty>No workouts planned.</Empty>
-                  ) : (
-                    workouts.map((plan) => (
-                      <div className="row summary-entry" data-done={plan.logged} key={plan.id}>
-                        <fieldset disabled={training.isPending}>
-                          <Toggle
-                            label={(plan.logged ? 'Reopen ' : 'Complete ') + plan.title}
-                            value={plan.logged}
-                            onClick={() => toggleWorkout(plan)}
-                          />
-                        </fieldset>
-                        <Link
-                          className="row-title summary-entry-title"
-                          to={'/fitness?date=' + date.day + '&record=' + plan.id}
-                        >
-                          {plan.title}
-                        </Link>
-                        <small className="meta">
-                          {plan.time && <>{plan.time} · </>}
-                          {plan.duration} min
-                        </small>
-                      </div>
-                    ))
-                  ))}
-                {item.id === 'self-care' &&
-                  (!data.routines.length ? (
-                    <Empty>No routines planned.</Empty>
-                  ) : (
-                    data.routines.map((occurrence) =>
-                      occurrence.kind === 'routine' ? (
-                        <div className="row summary-entry" key={occurrence.id}>
-                          <span className="schedule-status schedule-routine" aria-hidden="true" />
-                          <span className="row-title">{occurrence.title}</span>
-                          <small className="meta">
-                            {occurrence.steps.filter((step) => step.completed).length}/
-                            {occurrence.steps.length} steps
-                          </small>
-                        </div>
-                      ) : (
-                        <RuleOccurrenceContent
-                          key={occurrence.id}
-                          occurrence={occurrence}
-                          compact
-                        />
-                      ),
-                    )
-                  ))}
-                <Link className="summary-open" to={'/' + item.id + '?date=' + date.day}>
-                  Open {item.title.toLowerCase()}
-                </Link>
-              </Card>
-            ))}
-          </div>
-          <div className={'today-columns' + (showRoutines ? '' : ' without-trackers')}>
-            <div className="stack today-agenda">
-              <Card
-                title={formatDate(date.day, { weekday: 'long' }) + ' schedule'}
-                className="agenda-card"
-                action={showTasks && <Add label="+ Add task" onClick={() => setDraft({})} />}
-              >
+                <p className="today-card-caption">
+                  {schedule.length} planned{eventCount > 0 && ' · ' + eventCountLabel}
+                </p>
                 {unified.error && (
                   <ErrorNotice
                     error={unified.error}
                     message="Some scheduled activities could not be loaded."
                   />
                 )}
-                {!schedule.length && !unified.isPending && <Empty>No scheduled activities.</Empty>}
+                {!schedule.length && !unified.isPending && (
+                  <Empty>No scheduled activities. The day is yours to plan.</Empty>
+                )}
                 {schedule.map((item) => {
-                  const time =
-                    item.kind === 'meal'
-                      ? item.slot
-                      : (item.time ?? (item.kind === 'event' ? 'All day' : 'Any time'))
+                  const Icon = scheduleIcons[item.kind]
+                  const time = item.time ?? (item.kind === 'event' ? 'All day' : 'Any time')
+                  const done = 'done' in item && item.done
+                  const icon = (
+                    <span className="today-activity-icon" data-kind={item.kind}>
+                      <Icon size={23} strokeWidth={1.55} aria-hidden="true" />
+                    </span>
+                  )
                   if ('routine' in item && item.routine) {
                     const steps = item.routine.steps
                     return (
-                      <details className="schedule-routine" key={item.key}>
-                        <summary className="row schedule-row">
-                          <small className="agenda-time">{time}</small>
-                          <span
-                            className={
-                              'schedule-status schedule-routine' + (item.done ? ' is-done' : '')
-                            }
-                            aria-hidden="true"
-                          >
-                            {item.done && <Check size={13} />}
+                      <details className="today-schedule-item today-routine" key={item.key}>
+                        <summary className="today-schedule-row">
+                          <span className="today-item-time">{time}</span>
+                          {icon}
+                          <span className="today-item-copy">
+                            <strong>{item.title}</strong>
+                            <small>{item.metadata}</small>
                           </span>
-                          <span className="row-title">{item.title}</span>
-                          <small className="meta">
+                          <small className="today-step-count">
                             {steps.filter(({ completed }) => completed).length}/{steps.length} steps
                           </small>
-                          <ChevronDown size={15} aria-hidden="true" />
+                          <ChevronDown size={16} aria-hidden="true" />
                         </summary>
-                        <div className="schedule-routine-steps">
+                        <div className="today-routine-steps">
                           <RuleOccurrenceSteps occurrence={item.routine} compact />
+                          {item.href && (
+                            <Link className="today-text-action" to={item.href}>
+                              Open routine <ArrowRight size={14} aria-hidden="true" />
+                            </Link>
+                          )}
                         </div>
                       </details>
                     )
                   }
-                  const done = 'done' in item && item.done
                   return (
-                    <div className="row schedule-row" data-done={done} key={item.key}>
-                      <small className="agenda-time">{time}</small>
-                      {'toggle' in item && item.toggle ? (
+                    <div
+                      className="today-schedule-item today-schedule-row"
+                      data-done={done}
+                      key={item.key}
+                    >
+                      <span className="today-item-time">{time}</span>
+                      {icon}
+                      <div className="today-item-copy">
+                        {'href' in item && item.href ? (
+                          <Link to={item.href}>{item.title}</Link>
+                        ) : (
+                          <strong>{item.title}</strong>
+                        )}
+                        <small>{item.metadata}</small>
+                      </div>
+                      {'toggle' in item && item.toggle && (
                         <fieldset disabled={item.busy}>
                           <Toggle
                             label={
                               (done ? 'Reopen scheduled ' : 'Complete scheduled ') + item.title
                             }
-                            value={done}
+                            value={Boolean(done)}
                             onClick={item.toggle}
                           />
                         </fieldset>
-                      ) : (
-                        <span
-                          className={'schedule-status schedule-' + item.kind}
-                          aria-hidden="true"
-                        />
                       )}
-                      <span className="row-title">{item.title}</span>
-                      {'edit' in item && item.edit && (
+                      {'edit' in item && item.edit ? (
                         <button
                           type="button"
-                          className="edit"
+                          className="today-row-action"
                           aria-label={'Edit scheduled ' + item.title}
                           onClick={item.edit}
                         >
-                          <Pencil size={14} aria-hidden="true" />
+                          <MoreHorizontal size={19} aria-hidden="true" />
                         </button>
-                      )}
-                      {'href' in item && item.href && (
-                        <Link className="edit" to={item.href} aria-label={'Open ' + item.title}>
-                          <Pencil size={14} aria-hidden="true" />
-                        </Link>
+                      ) : (
+                        'href' in item &&
+                        item.href && (
+                          <Link
+                            className="today-row-action"
+                            to={item.href}
+                            aria-label={'Open ' + item.title}
+                          >
+                            <MoreHorizontal size={19} aria-hidden="true" />
+                          </Link>
+                        )
                       )}
                     </div>
                   )
                 })}
               </Card>
-              {showTasks && date.day === date.today && data.backlog.length > 0 && (
-                <Card title="Unfinished tasks" className="today-backlog">
-                  {data.backlog.map((task) => (
-                    <div className="row task-list-row planner-list-row backlog-row" key={task.id}>
+
+              {showTasks && (
+                <Card
+                  title="Unscheduled tasks"
+                  className="today-card today-responsibilities"
+                  action={
+                    <div className="today-actions">
+                      {date.day === date.today && carryOverCount > 0 && (
+                        <button
+                          className="pill today-outline"
+                          type="button"
+                          disabled={save.isPending}
+                          onClick={() =>
+                            save.mutate({ path: '/tasks/carry-over/today', method: 'PATCH' })
+                          }
+                        >
+                          <RefreshCw size={15} aria-hidden="true" />
+                          Carry forward{!data.truncated && ' (' + carryOverCount + ')'}
+                        </button>
+                      )}
+                      <button
+                        className="pill today-outline"
+                        type="button"
+                        onClick={() => setDraft({})}
+                      >
+                        <Plus size={16} aria-hidden="true" />
+                        Add task
+                      </button>
+                    </div>
+                  }
+                >
+                  <p className="today-card-caption">
+                    {openResponsibilityCount} open
+                    {backlog.length > 0 && ' · ' + backlog.length + ' unfinished from earlier'}
+                  </p>
+                  {openTasks.error && date.day === date.today && (
+                    <ErrorNotice error={openTasks.error} />
+                  )}
+                  {!responsibilities.length && (
+                    <Empty>No unscheduled or unfinished tasks for this view.</Empty>
+                  )}
+                  {responsibilities.map((task) => (
+                    <div
+                      className="today-responsibility-row"
+                      data-done={Boolean(task.completedAt)}
+                      key={task.id}
+                    >
                       <fieldset disabled={save.isPending}>
                         <Toggle
-                          label={'Complete ' + task.title}
-                          value={false}
+                          label={(task.completedAt ? 'Reopen ' : 'Complete ') + task.title}
+                          value={Boolean(task.completedAt)}
                           onClick={() => save.mutate(taskToggle(task))}
                         />
                       </fieldset>
-                      <span className="row-title">
-                        {task.title}
-                        <small className="backlog-date">
-                          {task.scheduledDate && (
-                            <span>
-                              {formatDate(task.scheduledDate, { day: 'numeric', month: 'short' })}
-                              {task.scheduledTime && ' · ' + task.scheduledTime}
-                            </span>
-                          )}
-                          {task.deadline && (
-                            <span className={task.overdue ? 'danger' : undefined}>
-                              {task.scheduledDate && ' · '}
-                              {task.overdue ? 'Overdue ' : 'Due '}
-                              {formatDate(task.deadline, { day: 'numeric', month: 'short' })}
-                            </span>
-                          )}
-                        </small>
-                      </span>
-                      <div className="backlog-actions">
-                        {task.scheduledDate !== date.day && (
-                          <button
-                            className="pill backlog-move"
-                            type="button"
-                            disabled={save.isPending}
-                            aria-label={'Move ' + task.title + ' to today'}
-                            onClick={() =>
-                              save.mutate({
-                                path: '/tasks/' + task.id + '/schedule',
-                                method: 'PATCH',
-                                body: { date: date.day },
-                              })
-                            }
-                          >
-                            Move to today
-                          </button>
+                      <span className="today-item-copy">
+                        <strong>{task.title}</strong>
+                        {task.deadline && (
+                          <small className={task.overdue ? 'danger' : undefined}>
+                            {task.overdue ? 'Overdue ' : 'Due '}
+                            {dueDate(task.deadline)}
+                          </small>
                         )}
+                      </span>
+                      {task.category && <span className="today-tag">{task.category.name}</span>}
+                      {backlogIds.has(task.id) && task.scheduledDate !== date.day && (
                         <button
                           type="button"
-                          className="edit"
-                          aria-label={'Edit ' + task.title}
-                          onClick={() => setDraft({ id: task.id })}
+                          className="today-text-action today-carry-one"
+                          disabled={save.isPending}
+                          aria-label={'Move ' + task.title + ' to today'}
+                          onClick={() =>
+                            save.mutate({
+                              path: '/tasks/' + task.id + '/schedule',
+                              method: 'PATCH',
+                              body: { date: date.day },
+                            })
+                          }
                         >
-                          <Pencil size={14} aria-hidden="true" />
+                          <RefreshCw size={14} aria-hidden="true" />
+                          Move to today
                         </button>
-                      </div>
+                      )}
+                      <button
+                        type="button"
+                        className="today-row-action"
+                        aria-label={'Edit ' + task.title}
+                        onClick={() =>
+                          setDraft({ id: task.id, occurrenceDate: task.occurrenceDate })
+                        }
+                      >
+                        <MoreHorizontal size={19} aria-hidden="true" />
+                      </button>
                     </div>
                   ))}
+                  {Boolean(openTasks.data?.nextOffset) && (
+                    <p className="today-card-caption">
+                      Showing results from the first 100 open tasks.{' '}
+                      <Link to="/tasks" className="today-text-action">
+                        Open Tasks
+                      </Link>
+                    </p>
+                  )}
                 </Card>
+              )}
+              {date.day === date.today && (
+                <div className="today-assistance">
+                  <TodayInsights />
+                  <AssistanceIntroduction />
+                </div>
               )}
             </div>
-            {showRoutines && (
-              <div id="trackers" className="today-trackers">
-                <Card title="Trackers">
-                  <CheckInTrackers key={date.day} day={date.day} checkIn={checkIn ?? null} />
-                </Card>
-              </div>
-            )}
-            <div className="stack today-updates">
-              {showEvents && (
+
+            <div className="today-sidebar">
+              {showUpcoming && (
                 <Card
-                  title="Coming up"
+                  title="Worth remembering"
+                  className="today-card today-upcoming"
                   action={
-                    <Link
-                      className="coming-calendar pill"
-                      to={calendarDayHref(date.day, holidaySetting)}
-                    >
-                      <CalendarDays size={15} aria-hidden="true" /> Calendar
-                    </Link>
+                    showEvents && (
+                      <Link
+                        className="today-text-action coming-calendar"
+                        to={calendarDayHref(date.day, holidaySetting)}
+                      >
+                        View calendar <ArrowRight size={16} aria-hidden="true" />
+                      </Link>
+                    )
                   }
                 >
-                  {!comingUp.length && <Empty>No events or holidays coming up.</Empty>}
-                  <div className="coming-up-list">
-                    {comingUp.map((entry) => (
-                      <div className="row upcoming-row" key={entry.key}>
-                        <span
-                          className={
-                            'schedule-status ' +
-                            (entry.holiday ? 'schedule-holiday' : 'schedule-event')
-                          }
-                          aria-hidden="true"
-                        />
-                        <Link className="row-title scheduled-link" to={entry.href}>
-                          {entry.title}
-                        </Link>
-                        <small className="meta">
-                          {formatDate(entry.date, { day: 'numeric', month: 'short' })}
-                        </small>
-                      </div>
-                    ))}
-                  </div>
+                  {!comingUp.length && <Empty>No upcoming commitments for this view.</Empty>}
+                  {comingUp.slice(0, 3).map(upcomingRow)}
+                  {comingUp.length > 3 && (
+                    <details className="today-more-upcoming">
+                      <summary>Show {comingUp.length - 3} more</summary>
+                      {comingUp.slice(3).map(upcomingRow)}
+                    </details>
+                  )}
                 </Card>
               )}
-              <TodayReminders day={date.day} enabled={permitted} />
-              {showHabits && (
+              <Card
+                title="Daily progress"
+                className="today-card today-progress"
+                action={
+                  data.progressComplete && overall.total > 0 ? (
+                    <span>
+                      {overall.completed} of {overall.total}
+                    </span>
+                  ) : undefined
+                }
+              >
+                {!data.progressComplete ? (
+                  <Empty>There are too many activities to calculate a complete daily total.</Empty>
+                ) : overall.total > 0 ? (
+                  <Bar value={percent(overall)} color="active" />
+                ) : (
+                  <Empty>No activities to complete for this day.</Empty>
+                )}
+                {(status.some(({ total }) => total > 0) || checkIn?.water != null) && (
+                  <ul className="today-progress-list">
+                    {status
+                      .filter(({ total }) => total > 0)
+                      .map(({ id, title, completed, total }) => (
+                        <li key={id}>
+                          <Link className="today-text-action" to={'/' + id + '?date=' + date.day}>
+                            {id === 'fitness' ? (
+                              <Dumbbell size={17} aria-hidden="true" />
+                            ) : (
+                              <CheckCircle2 size={17} aria-hidden="true" />
+                            )}
+                            {completed}/{total} {title.toLowerCase()}
+                          </Link>
+                        </li>
+                      ))}
+                    {checkIn?.water != null && (
+                      <li>
+                        <a className="today-text-action" href="#trackers">
+                          <Droplet size={16} aria-hidden="true" />
+                          {checkIn.water} glasses
+                        </a>
+                      </li>
+                    )}
+                  </ul>
+                )}
+              </Card>
+              {(showHabits || showRoutines) && (
                 <Card
-                  title="Habits"
+                  title="Habits and routines"
+                  className="today-card today-habits"
                   action={
-                    <Link className="summary-open" to={'/rules?date=' + date.day}>
-                      Open habits
-                    </Link>
+                    <span>
+                      {
+                        [...data.habits, ...data.routines].filter(
+                          (item) => item.state === 'completed',
+                        ).length
+                      }{' '}
+                      of {data.habits.length + data.routines.length}
+                    </span>
                   }
                 >
-                  {!data.habits.length && <Empty>No habits planned.</Empty>}
+                  {!data.habits.length && !data.routines.length && (
+                    <Empty>No habits or routines planned.</Empty>
+                  )}
                   {data.habits.map((item) => (
                     <RuleOccurrenceContent key={item.id} occurrence={item} compact />
                   ))}
+                  {data.routines.map((item) =>
+                    item.kind === 'routine' ? (
+                      <details className="today-habit-routine" key={item.id}>
+                        <summary>
+                          <HeartPulse size={17} aria-hidden="true" />
+                          <span>{item.title}</span>
+                          <small>
+                            {item.steps.filter(({ completed }) => completed).length}/
+                            {item.steps.length} steps
+                          </small>
+                          <ChevronDown size={14} aria-hidden="true" />
+                        </summary>
+                        <RuleOccurrenceSteps occurrence={item} compact />
+                      </details>
+                    ) : (
+                      <RuleOccurrenceContent key={item.id} occurrence={item} compact />
+                    ),
+                  )}
+                  <div className="today-habit-links">
+                    {showHabits && (
+                      <Link className="today-text-action" to={'/rules?date=' + date.day}>
+                        Open habits <ArrowRight size={14} aria-hidden="true" />
+                      </Link>
+                    )}
+                    {showRoutines && (
+                      <Link className="today-text-action" to={'/self-care?date=' + date.day}>
+                        Open self-care <ArrowRight size={14} aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
                 </Card>
               )}
+              {showRoutines && (
+                <div id="trackers">
+                  <Card title="Quick check-in" className="today-card today-check-in">
+                    <CheckInTrackers key={date.day} day={date.day} checkIn={checkIn ?? null} />
+                  </Card>
+                </div>
+              )}
+              <TodayReminders day={date.day} enabled={permitted} />
             </div>
           </div>
-          {data.truncated && (
+          {(data.truncated || unified.data?.truncated) && (
             <p className="muted">Showing the first results. Open a module to see more.</p>
           )}
         </>
       )}
       {draft && <DashboardEditor draft={draft} day={date.day} close={() => setDraft(undefined)} />}
+      {eventDraft && <EventEditor day={eventDraft} close={() => setEventDraft(undefined)} />}
     </div>
   )
 }

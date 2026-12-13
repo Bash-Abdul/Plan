@@ -4,7 +4,7 @@ Build Dayfold around a daily overview, planning ahead, everyday life, and notes.
 
 ## Foundation
 
-Use the five references in this directory to guide the shared shell. [Today](<Dayfold Today Dashboard.png>) and [Weekly Planning](<dayfold Weekly Planning Dashboard-1.png>) set the horizontal navigation, cream surfaces, olive selection and serif headings. [My Life](<my life.jpeg>) suggests grouping by life area. [Notes](notes.jpeg) shows a focused workspace. [Profile](profile.jpeg) illustrates appearance and account controls, which V2 reaches through the account menu.
+The five references in this directory are the visual specifications for V2. Build each approved surface against its own reference. [Today](<Dayfold Today Dashboard.png>) and [Weekly Planning](<dayfold Weekly Planning Dashboard-1.png>) set the horizontal navigation, cream surfaces, olive selection and serif headings. [My Life](<my life.jpeg>) suggests grouping by life area. [Notes](notes.jpeg) shows a focused workspace. [Profile](profile.jpeg) illustrates appearance and account controls, which V2 reaches through the account menu.
 
 Reuse the React Router layouts and gates, workspace module preferences, query cache, search, notification inbox, theme switch and existing page components. Keep the existing domain URLs so bookmarks, notifications and links still work. Plan opens the existing Calendar week view when Calendar is enabled, with Tasks as a fallback. My Life groups genuine module links under Wellbeing, Home and Finances. Notes opens the existing Notebook. Optional modules still respect workspace visibility, labels and ordering within each group.
 
@@ -20,4 +20,4 @@ Add shared appearance tokens and an account-scoped accent preview. The preview l
 | Notes | Notebooks, pages, search and the revision-checked rich-text editor | Tags, favourites, trash and additional editor blocks need contracts and recovery rules. |
 | Profile | Identity, workspace settings, theme, notification preferences, quiet hours, export and deletion | Account-synced accent, profile imagery, default destinations and density controls need separate review. |
 
-Review the shell before redesigning domain pages. Test with an isolated local database. Keep the branch separate from the V1 deployment.
+Today is the first redesigned surface. See the [Today implementation notes](TODAY.md) for the V1 functionality audit and remaining product decisions. Test with an isolated local database. Keep the branch separate from the V1 deployment.

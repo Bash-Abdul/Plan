@@ -136,7 +136,9 @@ test('persists workspace settings across sessions and isolates account switches'
 
   await nav.getByRole('link', { name: 'Today' }).click()
   await expect(page.getByRole('heading', { name: 'Daily progress' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '+ Add task', exact: true })).toHaveCount(0)
+  await expect(
+    page.locator('.today-responsibilities').getByRole('button', { name: 'Add task', exact: true }),
+  ).toHaveCount(0)
   await page.getByRole('button', { name: 'Switch to dark mode' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.reload()
@@ -496,30 +498,32 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await expect(step).toHaveAttribute('aria-pressed', 'true')
 
   await page.getByRole('navigation').getByRole('link', { name: 'Today', exact: true }).click()
-  const careSummary = page.locator('.today-summary').filter({
-    has: page.getByRole('heading', { name: 'Self-care', exact: true }),
-  })
+  const careSummary = page.locator('.today-habits')
   await expect(careSummary.getByText('1/2 steps', { exact: true })).toBeVisible()
-  await expect(careSummary.getByText('Open the blinds', { exact: true })).toHaveCount(0)
-  const scheduleRoutine = page.locator('.schedule-routine').filter({ hasText: 'Morning reset' })
+  await expect(careSummary.getByText('Open the blinds', { exact: true })).toBeHidden()
+  const scheduleRoutine = page.locator('.today-routine').filter({ hasText: 'Morning reset' })
   await scheduleRoutine.locator('summary').click()
-  await expect(step).toHaveAttribute('aria-pressed', 'true')
+  await expect(
+    scheduleRoutine.getByRole('button', { name: 'Complete Open the blinds', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
   await expect(scheduleRoutine.getByText('Let the morning light in', { exact: true })).toBeVisible()
   await scheduleRoutine.getByRole('button', { name: 'Complete Stretch', exact: true }).click()
   await expect(careSummary.getByText('2/2 steps', { exact: true })).toBeVisible()
-  await expect(page.getByText('1 of 1 planned activities complete')).toBeVisible()
-  await page.getByRole('button', { name: '+ Add task', exact: true }).click()
+  await expect(page.locator('.today-progress').getByText('1 of 1', { exact: true })).toBeVisible()
+  await page
+    .locator('.today-responsibilities')
+    .getByRole('button', { name: 'Add task', exact: true })
+    .click()
   await add.getByLabel('Name', { exact: true }).fill('From Today')
   await add.getByRole('button', { name: 'Add task', exact: true }).click()
-  await expect(page.getByText('1 of 2 planned activities complete')).toBeVisible()
+  await expect(page.locator('.today-progress').getByText('1 of 2', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Complete scheduled From Today', exact: true }).click()
-  await expect(page.getByText('2 of 2 planned activities complete')).toBeVisible()
-  await expect(page.locator('.summary-entry-title').filter({ hasText: /^From Today$/ })).toHaveCSS(
-    'text-decoration-line',
-    'line-through',
-  )
+  await expect(page.locator('.today-progress').getByText('2 of 2', { exact: true })).toBeVisible()
+  await expect(
+    page.locator('.today-schedule-row .today-item-copy strong').filter({ hasText: /^From Today$/ }),
+  ).toHaveCSS('text-decoration-line', 'line-through')
   await page.reload()
-  await expect(page.getByText('2 of 2 planned activities complete')).toBeVisible()
+  await expect(page.locator('.today-progress').getByText('2 of 2', { exact: true })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await openSettings(page)
@@ -527,7 +531,7 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await page.getByRole('button', { name: 'Save workspace' }).click()
   await expect(page.getByText('Workspace saved.')).toBeVisible()
   await page.getByRole('navigation').getByRole('link', { name: 'Today', exact: true }).click()
-  await expect(page.getByText('1 of 1 planned activities complete')).toBeVisible()
+  await expect(page.locator('.today-progress').getByText('1 of 1', { exact: true })).toBeVisible()
   await expect(page.getByText('Morning reset')).toHaveCount(0)
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0])
   const fresh = await browser.newContext({ baseURL })
@@ -541,15 +545,17 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
     await expect(reopened.getByRole('alert')).toContainText('could not reach the server')
     await reopened.unroute('**/api/v1/today?*')
     await reopened.getByRole('button', { name: 'Try again' }).click()
-    await expect(reopened.getByRole('button', { name: 'From Today', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    await expect(
+      reopened.getByRole('button', { name: 'Reopen scheduled From Today', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true')
     await expect(reopened.getByText('Morning reset')).toHaveCount(0)
   } finally {
     await fresh.close()
   }
-  await page.getByRole('button', { name: '+ Add task', exact: true }).click()
+  await page
+    .locator('.today-responsibilities')
+    .getByRole('button', { name: 'Add task', exact: true })
+    .click()
   await add.getByLabel('Name', { exact: true }).fill('Worker delivery check')
   await add.getByLabel('Date', { exact: true }).fill('')
   await add.getByRole('button', { name: 'Add task', exact: true }).click()
@@ -669,6 +675,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await page.goto('/self-care?view=check-ins')
   await expect(page).toHaveURL(/\/today#trackers$/)
   await page.getByRole('button', { name: 'Good', exact: true }).click()
+  await page.getByText('Set amount', { exact: true }).click()
   await page.getByRole('button', { name: 'Set water to 5 glasses', exact: true }).click()
   await page.getByRole('button', { name: 'Energy 3 of 5', exact: true }).click()
   await expect(page.getByText('5 of 8 glasses', { exact: true })).toBeVisible()
@@ -736,9 +743,11 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
     await expect(event).toBeHidden()
   }
   await page.goto('/today?date=2026-12-11')
-  const comingUp = page.locator('.coming-up-list')
+  const comingUp = page.locator('.today-upcoming')
   await expect(comingUp.getByRole('link', { name: 'Same-day catch-up' })).toBeVisible()
   await expect(comingUp.getByRole('link', { name: 'Next-day coffee' })).toBeVisible()
+  const moreCommitments = comingUp.getByText(/^Show \d+ more$/)
+  if (await moreCommitments.isVisible()) await moreCommitments.click()
   await expect(comingUp.getByRole('link', { name: 'Christmas Day', exact: true })).toBeVisible()
   await expect(comingUp.getByRole('link', { name: 'Previous day appointment' })).toHaveCount(0)
   await page.goto('/today?date=2026-12-10')
@@ -844,10 +853,18 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   const nav = page.getByRole('navigation', { name: 'Planner sections' })
   await nav.getByRole('link', { name: 'Today' }).click()
   await expect(page.getByRole('link', { name: 'Updated workout', exact: true })).toBeVisible()
-  await expect(page.locator('.today-summary').getByText('12:30 · 30 min')).toBeVisible()
+  await expect(
+    page
+      .locator('.today-schedule-row')
+      .filter({ hasText: 'Updated workout' })
+      .getByText('Wellbeing · 30 min', { exact: true }),
+  ).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Calendar', exact: true })).toHaveCount(0)
   await expect(page.locator('.coming-calendar')).toBeVisible()
-  await page.getByRole('button', { name: '+ Add task', exact: true }).click()
+  await page
+    .locator('.today-responsibilities')
+    .getByRole('button', { name: 'Add task', exact: true })
+    .click()
   const overdueForm = page.getByRole('dialog', { name: 'Add task' })
   await overdueForm.getByLabel('Name', { exact: true }).fill('Overdue form')
   await overdueForm.getByLabel('Deadline').fill('2020-01-01')
@@ -859,22 +876,22 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await page.reload()
   await expect(insights.getByRole('link', { name: '1 overdue task' })).toBeVisible()
   await page
-    .locator('.today-summary')
-    .getByRole('button', { name: 'Overdue form', exact: true })
+    .locator('.today-schedule')
+    .getByRole('button', { name: 'Complete scheduled Overdue form', exact: true })
     .click()
   await expect(insights.getByRole('link', { name: '1 overdue task' })).toHaveCount(0)
   page.once('dialog', (dialog) => dialog.accept())
-  await page.getByRole('button', { name: 'Reopen Updated workout', exact: true }).click()
+  await page.getByRole('button', { name: 'Reopen scheduled Updated workout', exact: true }).click()
   const completeWorkout = page.getByRole('button', {
-    name: 'Complete Updated workout',
+    name: 'Complete scheduled Updated workout',
     exact: true,
   })
   await completeWorkout.click()
   await expect(
-    page.getByRole('button', { name: 'Reopen Updated workout', exact: true }),
+    page.getByRole('button', { name: 'Reopen scheduled Updated workout', exact: true }),
   ).toBeVisible()
 
-  await expect(page.getByRole('heading', { name: 'Trackers', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Quick check-in', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Good', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -887,7 +904,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
     page.getByRole('main').getByRole('link', { name: 'Fitness', exact: true }),
   ).toHaveCount(0)
   await nav.getByRole('link', { name: 'Today' }).click()
-  await expect(page.getByRole('heading', { name: 'Trackers' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Quick check-in' })).toBeVisible()
   await expect(page.getByText('Updated workout')).toHaveCount(0)
 
   await openModule(page, 'Tasks')

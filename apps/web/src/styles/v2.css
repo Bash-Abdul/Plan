@@ -1,6 +1,6 @@
 :root {
-  --page: #f6f2eb;
-  --card: #fcfaf6;
+  --page: #f5f1eb;
+  --card: #faf7f2;
   --soft: #eeebe2;
   --line: #e5e0d6;
   --border: #ded8ce;
@@ -83,7 +83,7 @@ h2,
 .shell:has(> .workspace-header) .v2-workspace-header {
   grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   gap: 14px;
-  min-height: 68px;
+  min-height: 75px;
   margin-bottom: 20px;
   padding-block: 8px;
   border-bottom: 1px solid var(--border);
@@ -94,7 +94,7 @@ h2,
   grid-row: 1;
   width: auto;
   justify-content: center;
-  gap: clamp(4px, 1.3vw, 20px);
+  gap: clamp(6px, 2.8vw, 43px);
   padding: 2px;
   border-radius: 0;
   background: transparent;
@@ -107,8 +107,9 @@ h2,
   padding-inline: clamp(8px, 1.2vw, 17px);
   border-radius: 10px;
   color: var(--ink);
-  font-family: var(--heading);
-  font-size: clamp(1rem, 1.5vw, 1.22rem);
+  font-family: inherit;
+  font-size: clamp(0.92rem, 1.35vw, 1.13rem);
+  font-weight: 500;
 }
 
 .v2-workspace-header .workspace-nav a span {
@@ -139,17 +140,29 @@ h2,
   background: var(--paper-accent);
 }
 
+.v2-workspace-header .notification-badge {
+  top: 0;
+  right: -1px;
+  min-width: 14px;
+  padding: 0 3px;
+  background: #9b5d34;
+  color: #fffdf6;
+  font:
+    600 0.58rem/14px system-ui,
+    sans-serif;
+}
+
 .workspace-account {
   position: relative;
   flex: none;
-  margin-inline-start: 6px;
+  margin-inline-start: 10px;
 }
 
 .account-avatar {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   background: var(--paper-accent);
   color: var(--accent-ink);
