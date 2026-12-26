@@ -13,9 +13,10 @@ test('plans across domains while retaining filters and canonical task completion
   await page.getByRole('button', { name: /^Continue with/ }).click()
   await page.getByRole('button', { name: 'Skip tour' }).click()
 
+  await page.goto('/today?holidays=off')
   const nav = page.getByRole('navigation', { name: 'Planner sections' })
   await nav.getByRole('link', { name: 'Plan', exact: true }).click()
-  await expect(page).toHaveURL(/\/plan$/)
+  await expect(page).toHaveURL(/\/plan\?holidays=off$/)
   const grid = page.getByRole('region', { name: 'Weekly schedule' })
   await expect(grid.getByText('Nothing on the calendar for these dates.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'A few things to plan' })).toHaveCount(0)

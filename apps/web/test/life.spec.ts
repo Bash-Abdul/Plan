@@ -67,9 +67,7 @@ test('persists personal space preferences without changing module visibility', a
   }
 })
 
-test('opens My Life capabilities directly and preserves the date through browser history', async ({
-  page,
-}) => {
+test('preserves My Life navigation and history across desktop and mobile', async ({ page }) => {
   await setup(page, 'Workspace navigation')
   const date = '2026-10-12'
   await page.goto('/my-life/home?date=' + date)
@@ -111,13 +109,8 @@ test('opens My Life capabilities directly and preserves the date through browser
     'aria-current',
     'page',
   )
-})
-
-test('opens nested planner navigation on mobile and retains the active view after reload', async ({
-  page,
-}) => {
-  await setup(page, 'Mobile navigation')
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/today')
   const menu = page.getByRole('button', { name: 'Planner navigation' })
   const nav = page.getByRole('navigation', { name: 'Planner sections' })
   await expect(nav).toBeHidden()
