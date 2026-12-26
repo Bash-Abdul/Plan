@@ -28,7 +28,7 @@ function PlannerSearch({ modules, close }: { modules: ModuleSetting[]; close: ()
     { path: '/plan', label: 'Plan', keywords: 'weekly planning' },
     { path: '/my-life', label: 'My Life', keywords: 'wellbeing home finances' },
     ...modules.map(({ moduleId, displayLabel }) => ({
-      path: '/' + moduleId,
+      path: moduleId === 'rules' ? '/plan/routines?section=rules' : '/' + moduleId,
       label: displayLabel ?? MODULES[moduleId],
       keywords: moduleId === 'notebook' ? 'notebook notes' : MODULES[moduleId],
     })),

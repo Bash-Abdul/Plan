@@ -7,7 +7,7 @@ import type { GroceryItem, Meal, ShoppingList } from './grocery-api'
 
 export type GroceryDraft =
   | { kind: 'list'; list?: ShoppingList; copy?: boolean }
-  | { kind: 'item'; list: ShoppingList; item: GroceryItem }
+  | { kind: 'item'; list: ShoppingList; item?: GroceryItem }
   | { kind: 'meal'; meal?: Meal; date: string | null; copy?: boolean }
 
 function endpoint(draft: GroceryDraft): string {
@@ -15,7 +15,8 @@ function endpoint(draft: GroceryDraft): string {
     return (
       '/groceries/lists' + (draft.list ? '/' + draft.list.id : '') + (draft.copy ? '/copy' : '')
     )
-  if (draft.kind === 'item') return '/groceries/lists/' + draft.list.id + '/items/' + draft.item.id
+  if (draft.kind === 'item')
+    return '/groceries/lists/' + draft.list.id + '/items' + (draft.item ? '/' + draft.item.id : '')
   return '/groceries/meals' + (draft.meal && !draft.copy ? '/' + draft.meal.id : '')
 }
 
@@ -39,8 +40,8 @@ export function GroceryEditor({ draft, close }: { draft: GroceryDraft; close: ()
       ...(draft.kind === 'item'
         ? {
             quantity: value('quantity') || null,
-            unit: draft.item.unit,
-            category: draft.item.category,
+            unit: value('unit') || null,
+            category: value('category') || null,
           }
         : {}),
       ...(draft.kind === 'list' ? { scheduledDate: value('scheduledDate') || null } : {}),
@@ -76,7 +77,23 @@ export function GroceryEditor({ draft, close }: { draft: GroceryDraft; close: ()
               />
             </label>
           )}
-          {draft.kind === 'item' && <QuantityInput quantity={draft.item.quantity} />}
+          {draft.kind === 'item' && (
+            <>
+              <div className="fields">
+                <label>
+                  Quantity <QuantityInput quantity={draft.item?.quantity} />
+                </label>
+                <label>
+                  Unit (optional){' '}
+                  <input name="unit" maxLength={30} defaultValue={draft.item?.unit ?? ''} />
+                </label>
+              </div>
+              <label>
+                Category (optional){' '}
+                <input name="category" maxLength={60} defaultValue={draft.item?.category ?? ''} />
+              </label>
+            </>
+          )}
           {draft.kind === 'meal' && (
             <>
               <label>

@@ -15,9 +15,8 @@ import { WorkspaceContext, useWorkspace } from '../features/workspace/workspace-
 import type { Accent } from '../features/workspace/workspace-context'
 import { ErrorNotice, Loading, RequestFailure } from './feedback'
 import { WorkspaceHeader } from './workspace-header'
-import { WorkspaceSectionLinks } from './workspace-sections'
 
-function Brand() {
+export function Brand() {
   return (
     <Link className="brand" to="/" aria-label="Dayfold home">
       <span>dayfold.</span>
@@ -67,12 +66,14 @@ export function RootLayout() {
   )
 }
 
-export function PublicLayout() {
+export function PublicLayout({ showBrand = true }: { showBrand?: boolean }) {
   return (
     <>
-      <header>
-        <Brand />
-      </header>
+      {showBrand && (
+        <header>
+          <Brand />
+        </header>
+      )}
       <main id="main" tabIndex={-1}>
         <Outlet />
       </main>
@@ -170,7 +171,11 @@ export function AccountGate() {
     return <RequestFailure error={session.error} retry={() => void session.refetch()} />
   if (!session.data)
     return (
-      <Navigate to="/login" replace state={{ returnTo: location.pathname + location.search }} />
+      <Navigate
+        to="/login"
+        replace
+        state={{ returnTo: location.pathname + location.search + location.hash }}
+      />
     )
   return <AccountState key={session.data.id} account={session.data} />
 }
@@ -193,7 +198,7 @@ export function WorkspaceGate() {
       <Navigate
         to="/onboarding"
         replace
-        state={{ returnTo: location.pathname + location.search }}
+        state={{ returnTo: location.pathname + location.search + location.hash }}
       />
     )
   return <Outlet />
@@ -235,7 +240,6 @@ export function WorkspaceLayout() {
                 <RequestFailure error={modules.error} retry={() => void modules.refetch()} />
               </div>
             )}
-            <WorkspaceSectionLinks modules={available ?? []} />
             <Outlet context={modules.data.modules} />
           </>
         )}
@@ -261,7 +265,7 @@ export function ModuleGate({ moduleId }: { moduleId: ModuleId }) {
       <section className="card stack">
         <h1>{MODULES[moduleId]} is disabled</h1>
         <p>Enable this module in workspace settings to open it.</p>
-        <Link to="/settings/workspace" className="pill primary">
+        <Link to="/settings/profile#capabilities" className="pill primary">
           Workspace settings
         </Link>
       </section>

@@ -1,5 +1,6 @@
-import { Pencil } from 'lucide-react'
+import { Pencil, Plus, Wallet } from 'lucide-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
 import { asDate, dateKey, shift } from '../../shared/planner/model'
@@ -10,7 +11,7 @@ import {
 } from '../../shared/planner/planner-date'
 import { Add, Card, DateBar, Empty, Segment, Toggle } from '../../shared/ui/planner-ui'
 import { useWorkspace } from '../workspace/workspace-context'
-import { formatMoney, spendingColor } from './money-api'
+import { financeView, formatMoney, spendingColor } from './money-api'
 import type { CurrencyTotal, MoneyEntry, MoneyKind, MoneyPeriod } from './money-api'
 import { BudgetEditor, MoneyEditor } from './money-editor'
 import type { MoneyDraft } from './money-editor'
@@ -33,10 +34,14 @@ export function Money() {
   } = useWorkspace()
   const { day, today, setDay, firstDay } = usePlannerDate()
   const link = usePlannerRecordLink()
+  const [params, setParams] = useSearchParams()
+  const section = financeView(params)
+  const add = params.get('add')
+  const quick = add === 'expense' || add === 'bill' || add === 'income' ? add : undefined
   const [view, setView] = useState<'Month' | 'Week'>('Month')
   const [draft, setDraft] = useState<MoneyDraft>()
   const [budgetDraft, setBudgetDraft] = useState<CurrencyTotal>()
-  const monthly = view === 'Month'
+  const monthly = view === 'Month' || section === 'budgets'
   const week = datesInWeek(day, firstDay)
   const from = monthly ? monthStart(day, 0) : week[0]
   const to = monthly ? monthStart(day, 1) : shift(from, 7)
@@ -47,7 +52,9 @@ export function Money() {
   )
   const write = usePlannerWrite('money')
   const activeDraft =
-    draft ?? (link.recordId ? { kind: 'bill' as const, id: link.recordId, date: day } : undefined)
+    draft ??
+    (quick ? { kind: quick, date: day } : undefined) ??
+    (link.recordId ? { kind: 'bill' as const, id: link.recordId, date: day } : undefined)
   const localDate = (date: string, options: Intl.DateTimeFormatOptions) =>
     asDate(date).toLocaleDateString(locale, options)
   const short = (date: string) => localDate(date, { day: 'numeric', month: 'short' })
@@ -72,9 +79,27 @@ export function Money() {
   }
   return (
     <>
-      <div className="pagehead">
-        <h1>Money</h1>
-        <Segment values={['Month', 'Week']} value={view} onChange={setView} />
+      <div className="life-area-hero finance-area-hero">
+        <div className="life-heading">
+          <span className="life-area-icon">
+            <Wallet size={24} aria-hidden="true" />
+          </span>
+          <div>
+            <h1>
+              {section === 'transactions'
+                ? 'Transactions'
+                : section === 'bills'
+                  ? 'Bills and subscriptions'
+                  : section === 'budgets'
+                    ? 'Budgets'
+                    : 'Finances'}
+            </h1>
+            <p>Track spending, income and what’s due.</p>
+          </div>
+        </div>
+        {section !== 'budgets' && (
+          <Segment values={['Month', 'Week']} value={view} onChange={setView} />
+        )}
       </div>
       <DateBar
         label={
@@ -94,167 +119,199 @@ export function Money() {
         <>
           {query.error && <ErrorNotice error={query.error} />}
           {write.error && <ErrorNotice error={write.error} />}
-          <Card className="money-card">
-            <div className="money-summaries">
-              {currencyTotals.map((total) => {
-                const categories = data.spending.filter(
-                  (category) => category.currency === total.currency,
-                )
-                const spent = BigInt(total.spentMinor)
-                const topCategory = categories.find((category) => !category.grouped)
-                const share = (amount: string) =>
-                  String((BigInt(amount) * 100n + spent / 2n) / spent) + '%'
-                return (
-                  <div className="money-summary" key={total.currency}>
-                    <div>
-                      <small>
-                        {total.budgetMinor === null ? 'Spending' : 'Remaining budget'} ·{' '}
-                        {total.currency}
-                      </small>
-                      <div className="hero-score">
-                        {format(
-                          total.budgetMinor === null
-                            ? total.spentMinor
-                            : String(BigInt(total.budgetMinor) - BigInt(total.spentMinor)),
-                          total.currency,
-                        )}
-                      </div>
-                      <p className="meta">
-                        Income {format(total.incomeMinor, total.currency)} · Spent{' '}
-                        {format(total.spentMinor, total.currency)}
-                      </p>
-                    </div>
-                    <div>
-                      {monthly && (
-                        <div className="money-budget-line">
-                          <small>Monthly budget</small>
-                          <button
-                            className="pill"
-                            type="button"
-                            onClick={() => setBudgetDraft(total)}
-                            aria-label={
-                              (total.budgetMinor === null ? 'Set ' : 'Edit ') +
-                              total.currency +
-                              ' budget'
-                            }
-                          >
-                            {total.budgetMinor === null
-                              ? 'Set ' + total.currency + ' budget'
-                              : format(total.budgetMinor, total.currency)}
-                          </button>
-                        </div>
-                      )}
-                      {categories.length > 0 && spent > 0n && (
-                        <>
-                          {topCategory && (
-                            <p className="money-top-category">
-                              <span
-                                className="dot"
-                                style={{ background: spendingColor(topCategory.category, 0) }}
-                              />
-                              <span>
-                                Most spent on{' '}
-                                <strong>{topCategory.category ?? 'Uncategorised'}</strong>
-                              </span>
-                              <strong>{share(topCategory.amountMinor)}</strong>
-                            </p>
+          {(section === 'overview' || section === 'budgets') && (
+            <Card className="life-work-panel money-card">
+              <div className="money-summaries">
+                {currencyTotals.map((total) => {
+                  const categories = data.spending.filter(
+                    (category) => category.currency === total.currency,
+                  )
+                  const spent = BigInt(total.spentMinor)
+                  const topCategory = categories.find((category) => !category.grouped)
+                  const share = (amount: string) =>
+                    String((BigInt(amount) * 100n + spent / 2n) / spent) + '%'
+                  return (
+                    <div className="money-summary" key={total.currency}>
+                      <div>
+                        <small>
+                          {total.budgetMinor === null ? 'Spending' : 'Remaining budget'} ·{' '}
+                          {total.currency}
+                        </small>
+                        <div className="hero-score">
+                          {format(
+                            total.budgetMinor === null
+                              ? total.spentMinor
+                              : String(BigInt(total.budgetMinor) - BigInt(total.spentMinor)),
+                            total.currency,
                           )}
-                          <div className="money-bar" aria-hidden="true">
-                            {categories.map(({ category, grouped, amountMinor }, index) => (
-                              <span
-                                key={String(grouped) + ':' + (category ?? '')}
-                                style={{
-                                  flex: Number((BigInt(amountMinor) * 10000n) / spent),
-                                  background: spendingColor(category, index),
-                                }}
-                              />
-                            ))}
+                        </div>
+                        <p className="meta">
+                          Income {format(total.incomeMinor, total.currency)} · Spent{' '}
+                          {format(total.spentMinor, total.currency)}
+                        </p>
+                      </div>
+                      <div>
+                        {monthly && (
+                          <div className="money-budget-line">
+                            <small>Monthly budget</small>
+                            <button
+                              className="pill"
+                              type="button"
+                              onClick={() => setBudgetDraft(total)}
+                              aria-label={
+                                (total.budgetMinor === null ? 'Set ' : 'Edit ') +
+                                total.currency +
+                                ' budget'
+                              }
+                            >
+                              {total.budgetMinor === null
+                                ? 'Set ' + total.currency + ' budget'
+                                : format(total.budgetMinor, total.currency)}
+                            </button>
                           </div>
-                          <ul
-                            className="money-legend"
-                            aria-label={'Spending by category in ' + total.currency}
-                          >
-                            {categories.map(({ category, grouped, amountMinor }, index) => (
-                              <li key={String(grouped) + ':' + (category ?? '')}>
-                                <i
+                        )}
+                        {categories.length > 0 && spent > 0n && (
+                          <>
+                            {topCategory && (
+                              <p className="money-top-category">
+                                <span
                                   className="dot"
-                                  style={{ background: spendingColor(category, index) }}
+                                  style={{ background: spendingColor(topCategory.category, 0) }}
                                 />
                                 <span>
-                                  {grouped ? 'Other categories' : (category ?? 'Uncategorised')}
+                                  Most spent on{' '}
+                                  <strong>{topCategory.category ?? 'Uncategorised'}</strong>
                                 </span>
-                                <span>
-                                  {format(amountMinor, total.currency)} · {share(amountMinor)}
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        </>
-                      )}
+                                <strong>{share(topCategory.amountMinor)}</strong>
+                              </p>
+                            )}
+                            <div className="money-bar" aria-hidden="true">
+                              {categories.map(({ category, grouped, amountMinor }, index) => (
+                                <span
+                                  key={String(grouped) + ':' + (category ?? '')}
+                                  style={{
+                                    flex: Number((BigInt(amountMinor) * 10000n) / spent),
+                                    background: spendingColor(category, index),
+                                  }}
+                                />
+                              ))}
+                            </div>
+                            <ul
+                              className="money-legend"
+                              aria-label={'Spending by category in ' + total.currency}
+                            >
+                              {categories.map(({ category, grouped, amountMinor }, index) => (
+                                <li key={String(grouped) + ':' + (category ?? '')}>
+                                  <i
+                                    className="dot"
+                                    style={{ background: spendingColor(category, index) }}
+                                  />
+                                  <span>
+                                    {grouped ? 'Other categories' : (category ?? 'Uncategorised')}
+                                  </span>
+                                  <span>
+                                    {format(amountMinor, total.currency)} · {share(amountMinor)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
-            </div>
-          </Card>
+                  )
+                })}
+              </div>
+            </Card>
+          )}
           {data.truncated && (
             <p className="meta">Showing the first 100 entries. Totals cover the whole period.</p>
           )}
-          <div className="three section-gap">
-            {sections.map(({ kind, title, action }) => {
-              const entries = data.entries.filter((entry) => entry.kind === kind)
-              return (
-                <Card
-                  key={kind}
-                  title={title}
-                  className="money-card"
-                  action={<Add label={action} onClick={() => setDraft({ kind, date: day })} />}
-                >
-                  {!entries.length && <Empty>No entries in this period.</Empty>}
-                  {entries.map((entry) => (
-                    <div className="row" key={entry.id + ':' + entry.date}>
-                      {(kind === 'bill' || (kind === 'income' && entry.recurring)) && (
-                        <fieldset disabled={write.isPending}>
-                          <Toggle
-                            value={entry.paid}
-                            label={
-                              entry.paid
-                                ? 'Reopen ' + entry.title
-                                : 'Mark ' +
-                                  entry.title +
-                                  (kind === 'income' ? ' received' : ' paid')
-                            }
-                            onClick={() => payment(entry)}
-                          />
-                        </fieldset>
-                      )}
-                      <span className="row-title">
-                        {entry.title}
-                        {kind === 'income' && entry.recurring && !entry.paid && (
-                          <small>Expected</small>
-                        )}
-                      </span>
-                      <span className="meta">
-                        {format(entry.amountMinor, entry.currency)} · {short(entry.date)}
-                        {kind === 'income'
-                          ? entry.source && ' · ' + entry.source
-                          : entry.category && ' · ' + entry.category}
-                      </span>
-                      {entry.editable && (
-                        <button
-                          className="edit"
-                          type="button"
-                          aria-label={'Edit ' + entry.title}
-                          onClick={() => setDraft({ id: entry.id, kind, date: entry.date })}
-                        >
-                          <Pencil size={15} aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
+          {section === 'overview' &&
+            sections.some(({ kind }) => !data.entries.some((entry) => entry.kind === kind)) && (
+              <div className="life-heading-actions money-overview-actions section-gap">
+                {sections
+                  .filter(({ kind }) => !data.entries.some((entry) => entry.kind === kind))
+                  .map(({ kind, action }) => (
+                    <button
+                      className="pill"
+                      type="button"
+                      key={kind}
+                      onClick={() => setDraft({ kind, date: day })}
+                    >
+                      <Plus size={15} aria-hidden="true" /> {action}
+                    </button>
                   ))}
-                </Card>
+              </div>
+            )}
+          <div className={section !== 'bills' ? 'life-finance-grid section-gap' : 'section-gap'}>
+            {sections
+              .filter(
+                ({ kind }) =>
+                  section === 'overview' ||
+                  (section === 'bills' && kind === 'bill') ||
+                  (section === 'transactions' && kind !== 'bill'),
               )
-            })}
+              .map(({ kind, title, action }) => {
+                const entries = data.entries.filter((entry) => entry.kind === kind)
+                if (section === 'overview' && !entries.length) return null
+                return (
+                  <Card
+                    key={kind}
+                    title={title}
+                    className="life-work-panel money-card"
+                    action={<Add label={action} onClick={() => setDraft({ kind, date: day })} />}
+                  >
+                    {!entries.length && <Empty>No entries in this period.</Empty>}
+                    {entries.map((entry) => (
+                      <div className="row" key={entry.id + ':' + entry.date}>
+                        {(kind === 'bill' || (kind === 'income' && entry.recurring)) && (
+                          <fieldset disabled={write.isPending}>
+                            <Toggle
+                              value={entry.paid}
+                              label={
+                                entry.paid
+                                  ? 'Reopen ' + entry.title
+                                  : 'Mark ' +
+                                    entry.title +
+                                    (kind === 'income' ? ' received' : ' paid')
+                              }
+                              onClick={() => payment(entry)}
+                            />
+                          </fieldset>
+                        )}
+                        <span className="row-title">
+                          {entry.title}
+                          {kind === 'bill' && !entry.paid && (
+                            <small>
+                              {entry.automaticPayment ? 'Automatic payment' : 'Manual payment'}
+                            </small>
+                          )}
+                          {kind === 'income' && entry.recurring && !entry.paid && (
+                            <small>Expected</small>
+                          )}
+                        </span>
+                        <span className="meta">
+                          {format(entry.amountMinor, entry.currency)} · {short(entry.date)}
+                          {kind === 'income'
+                            ? entry.source && ' · ' + entry.source
+                            : entry.category && ' · ' + entry.category}
+                        </span>
+                        {entry.editable && (
+                          <button
+                            className="edit"
+                            type="button"
+                            aria-label={'Edit ' + entry.title}
+                            onClick={() => setDraft({ id: entry.id, kind, date: entry.date })}
+                          >
+                            <Pencil size={15} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </Card>
+                )
+              })}
           </div>
         </>
       )}
@@ -264,7 +321,11 @@ export function Money() {
           currency={currency}
           close={() => {
             setDraft(undefined)
-            link.clear()
+            if (params.has('add')) {
+              const next = new URLSearchParams(params)
+              next.delete('add')
+              setParams(next, { replace: true })
+            } else link.clear()
           }}
         />
       )}

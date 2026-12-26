@@ -12,7 +12,6 @@
   --paper-accent: #e4e8d8;
   --accent-ink: #415231;
   --focus: #52633d;
-  --heading: Georgia, 'Times New Roman', serif;
 }
 
 :root[data-theme='dark'] {
@@ -147,9 +146,7 @@ h2,
   padding: 0 3px;
   background: #9b5d34;
   color: #fffdf6;
-  font:
-    600 0.58rem/14px system-ui,
-    sans-serif;
+  font: 600 0.58rem/14px var(--heading);
 }
 
 .workspace-account {

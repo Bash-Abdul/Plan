@@ -2,6 +2,7 @@ import { Annoyed, Droplet, Frown, Meh, Minus, Plus, Smile, SmilePlus, Zap } from
 import { useId } from 'react'
 import { ErrorNotice } from '../../app/feedback'
 import { usePlannerWrite } from '../../shared/api/planner-queries'
+import './check-ins.css'
 
 export interface CheckIn {
   date: string

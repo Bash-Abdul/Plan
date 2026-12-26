@@ -4,8 +4,12 @@ import type { Identity } from '../auth/auth.types.js'
 import { CurrentUser } from '../auth/current-user.decorator.js'
 import { SessionGuard } from '../auth/session.guard.js'
 import { UsersService } from './users.service.js'
-import { ReplaceModules, UpdatePreferences } from './workspace.dto.js'
-import type { Preferences, WorkspaceConfiguration } from './workspace.types.js'
+import { ReplaceModules, UpdateLifeSpaces, UpdatePreferences } from './workspace.dto.js'
+import type {
+  LifeSpacePreferences,
+  Preferences,
+  WorkspaceConfiguration,
+} from './workspace.types.js'
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -36,6 +40,19 @@ export class UsersController {
   @Put('onboarding')
   completeOnboarding(@CurrentUser() user: Identity): Promise<Preferences> {
     return this.users.completeOnboarding(user.id)
+  }
+
+  @Get('life-spaces')
+  getLifeSpaces(@CurrentUser() user: Identity): Promise<LifeSpacePreferences> {
+    return this.users.getLifeSpaces(user.id)
+  }
+
+  @Put('life-spaces')
+  updateLifeSpaces(
+    @CurrentUser() user: Identity,
+    @Body() input: UpdateLifeSpaces,
+  ): Promise<LifeSpacePreferences> {
+    return this.users.updateLifeSpaces(user.id, input.visible)
   }
 
   @Get('modules')

@@ -1,23 +1,30 @@
-import type { ReactNode } from 'react'
-import { Navigate, useSearchParams } from 'react-router'
-import { RuleWorkspace } from '../rules/Rules'
+import { Plus } from 'lucide-react'
+import { useState } from 'react'
+import type { ReactElement, ReactNode } from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router'
+import { usePlannerDate } from '../../shared/planner/planner-date'
 import { Segment } from '../../shared/ui/planner-ui'
+import { lifeHref } from '../life/life-spaces'
+import { RuleWorkspace } from '../rules/Rules'
+import { RoutineCreation } from '../rules/routine-creation'
+import { useModules } from '../workspace/workspace-api'
+import { useWorkspace } from '../workspace/workspace-context'
 import { Products } from './products'
 import './self-care.css'
 
-export function SelfCare() {
+export function SelfCare(): ReactElement {
   const [params, setParams] = useSearchParams()
+  const { account } = useWorkspace()
+  const { day } = usePlannerDate()
+  const { data } = useModules(account.id)
+  const simple =
+    data?.modules.some(({ moduleId, enabled }) => moduleId === 'rules' && enabled) ?? false
+  const [creating, create] = useState(false)
   const current = params.get('view')
   const view = current === 'products' ? 'Products' : 'Routines'
 
   if (current === 'check-ins') {
-    const date = params.get('date')
-    return (
-      <Navigate
-        replace
-        to={'/today' + (date ? '?' + new URLSearchParams({ date }) : '') + '#trackers'}
-      />
-    )
+    return <Navigate replace to={lifeHref('/today', params.get('date')) + '#trackers'} />
   }
 
   function setView(next: 'Routines' | 'Products'): void {
@@ -28,11 +35,14 @@ export function SelfCare() {
     setParams(updated)
   }
 
-  function heading(action: ReactNode) {
+  function heading(action: ReactNode): ReactElement {
     return (
-      <div className="pagehead">
-        <h1>Self-care</h1>
-        <div className="planner-heading-actions">
+      <div className="life-heading">
+        <div>
+          <h1>Self-care</h1>
+          <p>Follow daily routines and keep track of your care products.</p>
+        </div>
+        <div className="life-heading-actions">
           <Segment values={['Routines', 'Products']} value={view} onChange={setView} />
           {action}
         </div>
@@ -43,9 +53,28 @@ export function SelfCare() {
   return (
     <div className="self-care-page">
       {view === 'Routines' ? (
-        <RuleWorkspace section="self-care" heading={heading} />
+        <>
+          {heading(
+            <button className="pill primary" type="button" onClick={() => create(true)}>
+              <Plus size={16} aria-hidden="true" />{' '}
+              {simple ? 'Add routine or habit' : 'Add routine'}
+            </button>,
+          )}
+          <RuleWorkspace section="self-care" excludeHousehold />
+          {simple && (
+            <Link
+              className="life-text-link section-gap"
+              to={lifeHref('/plan/routines', day, { section: 'rules' })}
+            >
+              View habits in Plan
+            </Link>
+          )}
+        </>
       ) : (
         <Products heading={heading} />
+      )}
+      {creating && (
+        <RoutineCreation simple={simple} checklist day={day} close={() => create(false)} />
       )}
     </div>
   )

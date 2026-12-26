@@ -4,7 +4,7 @@ import type { ComponentType } from 'react'
 import { LoginPage, RegisterPage } from '../features/auth/auth-page'
 import type { ModuleId } from '../features/workspace/workspace-api'
 import { NotFound, RouteFailure } from './feedback'
-import { MyLifeEntry, PlanEntry } from './workspace-sections'
+import { RulesAlias } from '../features/rules/rules-alias'
 import {
   AccountGate,
   GuestGate,
@@ -48,7 +48,7 @@ export const router = createBrowserRouter([
     HydrateFallback: Startup,
     children: [
       {
-        Component: PublicLayout,
+        element: <PublicLayout showBrand={false} />,
         children: [
           {
             Component: GuestGate,
@@ -57,6 +57,11 @@ export const router = createBrowserRouter([
               { path: 'register', Component: RegisterPage },
             ],
           },
+        ],
+      },
+      {
+        Component: PublicLayout,
+        children: [
           {
             path: 'forgot-password',
             ...lazyContent(async () => ({
@@ -105,38 +110,104 @@ export const router = createBrowserRouter([
               {
                 Component: WorkspaceLayout,
                 children: [
-                  { path: 'plan', Component: PlanEntry },
-                  { path: 'my-life', Component: MyLifeEntry },
+                  {
+                    ...lazyContent(async () => ({
+                      Component: (await import('../features/plan/plan-layout')).PlanLayout,
+                    })),
+                    children: [
+                      {
+                        path: 'plan',
+                        ...lazyContent(async () => ({
+                          Component: (await import('../features/plan/plan-page')).PlanPage,
+                        })),
+                      },
+                      {
+                        path: 'plan/routines',
+                        ...lazyContent(async () => ({
+                          Component: (await import('../features/plan/plan-page')).PlanRoutines,
+                        })),
+                      },
+                      {
+                        path: 'plan/deadlines',
+                        ...lazyContent(async () => ({
+                          Component: (await import('../features/plan/plan-page')).PlanDeadlines,
+                        })),
+                      },
+                      moduleRoute('tasks', async () => ({
+                        Component: (await import('../features/tasks/Tasks')).Tasks,
+                      })),
+                      moduleRoute('calendar', async () => ({
+                        Component: (await import('../features/calendar/Calendar')).Calendar,
+                      })),
+                    ],
+                  },
+
                   {
                     path: 'today',
                     ...lazyContent(async () => ({
                       Component: (await import('../features/today/Today')).Today,
                     })),
                   },
-                  moduleRoute('tasks', async () => ({
-                    Component: (await import('../features/tasks/Tasks')).Tasks,
-                  })),
-                  moduleRoute('calendar', async () => ({
-                    Component: (await import('../features/calendar/Calendar')).Calendar,
-                  })),
-                  moduleRoute('groceries', async () => ({
-                    Component: (await import('../features/groceries/Groceries')).Groceries,
-                  })),
-                  moduleRoute('self-care', async () => ({
-                    Component: (await import('../features/self-care/SelfCare')).SelfCare,
-                  })),
-                  moduleRoute('fitness', async () => ({
-                    Component: (await import('../features/fitness/Fitness')).Fitness,
-                  })),
+                  {
+                    ...lazyContent(async () => ({
+                      Component: (await import('../features/life/life-layout')).LifeLayout,
+                    })),
+                    children: [
+                      {
+                        path: 'my-life',
+                        ...lazyContent(async () => ({
+                          Component: (await import('../features/life/my-life')).MyLife,
+                        })),
+                      },
+                      {
+                        path: 'my-life/wellbeing',
+                        ...lazyContent(async () => ({
+                          Component: (await import('../features/life/wellbeing-page'))
+                            .WellbeingPage,
+                        })),
+                      },
+                      {
+                        path: 'my-life/wellbeing/records',
+                        ...lazyContent(async () => ({
+                          Component: (await import('../features/life/life-records')).LifeRecords,
+                        })),
+                      },
+                      {
+                        path: 'my-life/home',
+                        ...lazyContent(async () => ({
+                          Component: (await import('../features/life/home-page')).HomePage,
+                        })),
+                      },
+                      {
+                        path: 'my-life/finances',
+                        ...lazyContent(async () => ({
+                          Component: (await import('../features/life/life-layout')).FinancesAlias,
+                        })),
+                      },
+                      {
+                        path: 'my-life/home/upkeep',
+                        ...lazyContent(async () => ({
+                          Component: (await import('../features/life/home-upkeep')).HomeUpkeep,
+                        })),
+                      },
+                      moduleRoute('groceries', async () => ({
+                        Component: (await import('../features/groceries/Groceries')).Groceries,
+                      })),
+                      moduleRoute('self-care', async () => ({
+                        Component: (await import('../features/self-care/SelfCare')).SelfCare,
+                      })),
+                      moduleRoute('fitness', async () => ({
+                        Component: (await import('../features/fitness/Fitness')).Fitness,
+                      })),
+                      moduleRoute('money', async () => ({
+                        Component: (await import('../features/money/Money')).Money,
+                      })),
+                    ],
+                  },
                   moduleRoute('notebook', async () => ({
                     Component: (await import('../features/notebook/Notebook')).Notebook,
                   })),
-                  moduleRoute('money', async () => ({
-                    Component: (await import('../features/money/Money')).Money,
-                  })),
-                  moduleRoute('rules', async () => ({
-                    Component: (await import('../features/rules/Rules')).Rules,
-                  })),
+                  { path: 'rules', Component: RulesAlias },
                   {
                     path: 'settings',
                     ...lazyContent(async () => ({
@@ -144,13 +215,10 @@ export const router = createBrowserRouter([
                         .SettingsLayout,
                     })),
                     children: [
-                      { index: true, element: <Navigate to="workspace" replace /> },
+                      { index: true, element: <Navigate to="profile" replace /> },
                       {
                         path: 'workspace',
-                        ...lazyContent(async () => ({
-                          Component: (await import('../features/settings/workspace-page'))
-                            .WorkspacePage,
-                        })),
+                        element: <Navigate to="/settings/profile#capabilities" replace />,
                       },
                       {
                         path: 'tour',
@@ -161,10 +229,7 @@ export const router = createBrowserRouter([
                       },
                       {
                         path: 'preferences',
-                        ...lazyContent(async () => ({
-                          Component: (await import('../features/settings/preferences-page'))
-                            .PreferencesPage,
-                        })),
+                        element: <Navigate to="/settings/profile#regional" replace />,
                       },
                       {
                         path: 'notifications',

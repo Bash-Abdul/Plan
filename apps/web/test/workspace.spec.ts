@@ -1,6 +1,6 @@
 import { createECDH, randomBytes, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 const password = 'Stage3a-test-password-123'
 const legacy = '{"entries":[{"id":"legacy-only","title":"Unimported local planner"}]}'
@@ -13,17 +13,42 @@ async function register(page: Page, name: string, email: string): Promise<void> 
   await expect(page.getByRole('heading', { name: 'Make Dayfold yours' })).toBeVisible()
 }
 
+async function expectPersistedRecord(page: Page, record: Locator): Promise<void> {
+  const throttle = page.getByRole('alert').filter({ hasText: 'Too many requests' })
+  await expect(record.or(throttle).first()).toBeVisible()
+  if (await throttle.isVisible()) {
+    const retryAfter = Number((await throttle.innerText()).match(/Try again in (\d+)/)?.[1])
+    expect(retryAfter).toBeGreaterThan(0)
+    expect(retryAfter).toBeLessThanOrEqual(60)
+    // A fast end-to-end run can fill the same account's request window.
+    await new Promise<void>((resolve) => setTimeout(resolve, retryAfter * 1000))
+    await page.getByRole('button', { name: 'Try again', exact: true }).click()
+  }
+  await expect(record).toBeVisible()
+}
+
 const primaryNav = (page: Page) => page.getByRole('navigation', { name: 'Planner sections' })
 
 async function openModule(page: Page, name: string): Promise<void> {
+  if (name === 'Money') {
+    await page.goto('/my-life/finances')
+    await expect(page).toHaveURL(/\/money$/)
+    return
+  }
+  if (name === 'Rules') {
+    await page.goto('/rules')
+    await expect(page).toHaveURL(/\/plan\/routines\?section=rules/)
+    return
+  }
   if (name === 'Notes') {
     await primaryNav(page).getByRole('link', { name, exact: true }).click()
     return
   }
   const inPlan = ['Calendar', 'Agenda', 'Tasks'].includes(name)
+  const linkName = name === 'Groceries' ? 'Shopping lists' : name
   const contextual = page
-    .getByRole('navigation', { name: inPlan ? 'Plan sections' : 'My Life sections' })
-    .getByRole('link', { name, exact: true })
+    .getByRole('navigation', { name: inPlan ? 'Plan sections' : /^(Home|Wellbeing) sections$/ })
+    .getByRole('link', { name: linkName, exact: true })
   if (await contextual.isVisible()) {
     await contextual.click()
     return
@@ -54,7 +79,7 @@ test('persists workspace settings across sessions and isolates account switches'
   await expect(page.getByRole('navigation', { name: 'Planner sections' })).toHaveCount(0)
   // Seed an existing browser payload before the account exists.
   await page.evaluate((value) => localStorage.setItem('dayfold-planner-v2', value), legacy)
-  await page.getByRole('link', { name: 'Create an account' }).click()
+  await page.getByRole('link', { name: 'Sign up', exact: true }).click()
   await register(page, 'First account', email)
   const cookies = await page.context().cookies()
   expect(cookies.find((cookie) => cookie.name.endsWith('.session_token'))?.httpOnly).toBe(true)
@@ -132,7 +157,7 @@ test('persists workspace settings across sessions and isolates account switches'
   await expect(nav.getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'location')
   await expect(
     page.getByRole('navigation', { name: 'Plan sections' }).getByRole('link'),
-  ).toHaveText(['Agenda'])
+  ).toHaveText(['Week', 'Agenda', 'Routines & habits', 'Deadlines'])
 
   await nav.getByRole('link', { name: 'Today' }).click()
   await expect(page.getByRole('heading', { name: 'Daily progress' })).toBeVisible()
@@ -176,25 +201,26 @@ test('persists workspace settings across sessions and isolates account switches'
   await expect(accountMenu).toBeFocused()
   await expect(page.locator('.account-menu')).toBeHidden()
   await openSettings(page)
-  await page.getByRole('link', { name: 'Preferences', exact: true }).click()
-  await expect(page).toHaveURL(/\/settings\/preferences$/)
+  await page.goto('/settings/preferences')
+  await expect(page).toHaveURL(/\/settings\/profile#regional$/)
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Preferences', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Planner defaults', exact: true })).toBeVisible()
   await page.getByRole('radio', { name: 'Slate' }).check()
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'slate')
   await nav.getByRole('link', { name: 'My Life' }).click()
   await expect(page.getByRole('heading', { name: 'Wellbeing' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-accent', 'slate')
   await page.goBack()
   await page.reload()
   await expect(page.getByRole('radio', { name: 'Olive' })).toBeChecked()
-  await page.getByLabel('Timezone').fill('Invalid/Timezone')
+  await page.getByLabel('Time zone').fill('Invalid/Timezone')
   await page.getByRole('button', { name: 'Save preferences' }).click()
   await expect(page.getByRole('alert')).toContainText('Some details are invalid')
-  await expect(page.getByLabel('Timezone')).toHaveValue('Invalid/Timezone')
-  await page.getByLabel('Timezone').fill('Europe/London')
-  await page.getByLabel('Theme').selectOption('dark')
+  await expect(page.getByLabel('Time zone')).toHaveValue('Invalid/Timezone')
+  await page.getByLabel('Time zone').fill('Europe/London')
+  await page.getByRole('button', { name: 'Dark', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 
   let requests = 0
   let release: () => void = () => undefined
@@ -223,10 +249,13 @@ test('persists workspace settings across sessions and isolates account switches'
     await other.getByLabel('Email', { exact: true }).fill(email)
     await other.getByLabel('Password', { exact: true }).fill(password)
     await other.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await expect(other.getByLabel('Timezone')).toHaveValue('Europe/London')
-    await expect(other.getByLabel('Theme')).toHaveValue('dark')
+    await expect(other.getByLabel('Time zone')).toHaveValue('Europe/London')
+    await expect(other.getByRole('button', { name: 'Dark', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
     await primaryNav(other).getByRole('link', { name: 'Plan' }).click()
-    await expect(other).toHaveURL(/\/calendar\?view=week$/)
+    await expect(other).toHaveURL(/\/plan$/)
     await expect(other.getByRole('link', { name: 'Agenda', exact: true })).toHaveAttribute(
       'href',
       '/calendar',
@@ -235,7 +264,7 @@ test('persists workspace settings across sessions and isolates account switches'
     await expect(other).toHaveURL(/\/today$/)
 
     // Saving invalidates the workspace query while the last complete data remains visible.
-    await other.goto('/settings/workspace')
+    await other.goto('/settings/workspace#capabilities')
     await expect(other.getByRole('heading', { name: 'Your modules' })).toBeVisible()
     await other.route('**/users/me/modules', (route) => {
       return route.request().method() === 'GET' ? route.abort() : route.continue()
@@ -259,23 +288,26 @@ test('persists workspace settings across sessions and isolates account switches'
   await expect(page.getByText('Check your inbox and spam folder', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/login$/)
-  await page.getByRole('link', { name: 'Create an account' }).click()
+  await page.getByRole('link', { name: 'Sign up', exact: true }).click()
   await register(page, 'Second account', secondEmail)
   await page.getByRole('button', { name: /^Continue with/ }).click()
   await page.getByRole('button', { name: 'Skip tour' }).click()
   await expect(nav.getByRole('link')).toHaveText(['Today', 'Plan', 'My Life', 'Notes'])
   await expect(page.getByRole('link', { name: 'Agenda', exact: true })).toHaveCount(0)
   await page.goto('/settings/preferences')
-  await expect(page.getByLabel('Timezone')).toHaveValue('UTC')
-  await expect(page.getByLabel('Theme')).toHaveValue('system')
+  await expect(page.getByLabel('Time zone')).toHaveValue('UTC')
+  await expect(page.getByRole('button', { name: 'System', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
   await expect(page.getByText(email, { exact: true })).toHaveCount(0)
 
   await page.goto('/money')
-  await expect(page.getByRole('heading', { name: 'Money', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Finances', exact: true })).toBeVisible()
   await expect(
     page
-      .getByRole('navigation', { name: 'My Life sections' })
-      .getByRole('link', { name: 'Money', exact: true }),
+      .getByRole('navigation', { name: 'Finances sections' })
+      .getByRole('link', { name: 'Overview', exact: true }),
   ).toBeVisible()
 
   await page.route(/\/assets\/Tasks-[^/]+\.js$/, (route) => route.abort())
@@ -288,7 +320,7 @@ test('persists workspace settings across sessions and isolates account switches'
   await page.route(/\/assets\/Rules-[^/]+\.js$/, (route) =>
     route.fulfill({
       contentType: 'application/javascript',
-      body: 'export function Rules() { throw new Error("private render failure") }',
+      body: 'export function RuleWorkspace() { throw new Error("private render failure") }',
     }),
   )
   await openModule(page, 'Rules')
@@ -296,7 +328,7 @@ test('persists workspace settings across sessions and isolates account switches'
   await expect(page.getByText('private render failure')).toHaveCount(0)
   await page.unroute(/\/assets\/Rules-[^/]+\.js$/)
 
-  await page.goto('/settings/workspace')
+  await page.goto('/settings/workspace#capabilities')
   await expect(page.getByRole('heading', { name: 'Your modules' })).toBeVisible()
   await expect(page.getByRole('checkbox')).toHaveCount(8)
   await page.getByRole('link', { name: 'Take the tour' }).click()
@@ -304,7 +336,7 @@ test('persists workspace settings across sessions and isolates account switches'
   await page.getByRole('button', { name: 'Next' }).click()
   await expect(page.getByRole('heading', { name: 'Give your to-dos a home' })).toBeFocused()
   await page.getByRole('button', { name: 'Skip tour' }).click()
-  await expect(page.getByRole('heading', { name: 'Your modules' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible()
 
   for (const width of [1280, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
@@ -356,7 +388,7 @@ test('persists workspace settings across sessions and isolates account switches'
   await expect(page.getByText('Upstream diagnostic that must not be displayed')).toHaveCount(0)
   await page.unroute('**/users/me/preferences')
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByLabel('Timezone')).toHaveValue('UTC')
+  await expect(page.getByLabel('Time zone')).toHaveValue('UTC')
   await page.context().clearCookies()
   await page.getByRole('button', { name: 'Save preferences' }).click()
   await expect(page).toHaveURL(/\/login$/)
@@ -379,11 +411,11 @@ test('offers network recovery and a dedicated not-found state', async ({ page })
   await expect(page.getByRole('alert')).toContainText('could not reach the server')
   await page.unroute('**/users/me')
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByRole('heading', { name: 'Sign in to Dayfold' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
   await page.goto('/not-a-route')
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   await page.goto('/login')
-  await page.getByRole('link', { name: 'Forgot your password?' }).click()
+  await page.getByRole('link', { name: 'Forgot password?' }).click()
   await page.getByLabel('Email', { exact: true }).fill('unknown@example.invalid')
   await page.getByRole('button', { name: 'Send reset link' }).click()
   await expect(page.getByText('check your inbox for a reset link', { exact: false })).toBeVisible()
@@ -467,7 +499,11 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
     page.getByRole('button', { name: 'Edit Plan a weekend walk', exact: true }),
   ).toHaveCount(0)
   await openModule(page, 'Self-care')
-  await page.getByRole('button', { name: 'Add routine', exact: true }).click()
+  await page.getByRole('button', { name: 'Add routine or habit', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Add a routine or habit' })
+    .getByRole('button', { name: /Repeatable checklist/ })
+    .click()
   const routine = page.getByRole('dialog', { name: 'Add routine' })
   await routine.getByLabel('Name', { exact: true }).fill('Morning reset')
   await routine.getByLabel('Time', { exact: true }).fill('07:30')
@@ -499,16 +535,17 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
 
   await page.getByRole('navigation').getByRole('link', { name: 'Today', exact: true }).click()
   const careSummary = page.locator('.today-habits')
-  await expect(careSummary.getByText('1/2 steps', { exact: true })).toBeVisible()
-  await expect(careSummary.getByText('Open the blinds', { exact: true })).toBeHidden()
+  await expect(careSummary.getByText('Morning reset', { exact: true })).toHaveCount(0)
   const scheduleRoutine = page.locator('.today-routine').filter({ hasText: 'Morning reset' })
+  await expect(scheduleRoutine.getByText('1/2 steps', { exact: true })).toBeVisible()
+  await expect(scheduleRoutine.getByText('Open the blinds', { exact: true })).toBeHidden()
   await scheduleRoutine.locator('summary').click()
   await expect(
     scheduleRoutine.getByRole('button', { name: 'Complete Open the blinds', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
   await expect(scheduleRoutine.getByText('Let the morning light in', { exact: true })).toBeVisible()
   await scheduleRoutine.getByRole('button', { name: 'Complete Stretch', exact: true }).click()
-  await expect(careSummary.getByText('2/2 steps', { exact: true })).toBeVisible()
+  await expect(scheduleRoutine.getByText('2/2 steps', { exact: true })).toBeVisible()
   await expect(page.locator('.today-progress').getByText('1 of 1', { exact: true })).toBeVisible()
   await page
     .locator('.today-responsibilities')
@@ -527,6 +564,7 @@ test('persists planner edits and keeps Calendar, routines and Today in sync', as
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await openSettings(page)
+  await page.locator('.settings-capabilities summary').click()
   await page.getByLabel('Self-care', { exact: true }).uncheck()
   await page.getByRole('button', { name: 'Save workspace' }).click()
   await expect(page.getByText('Workspace saved.')).toBeVisible()
@@ -744,14 +782,22 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   }
   await page.goto('/today?date=2026-12-11')
   const comingUp = page.locator('.today-upcoming')
-  await expect(comingUp.getByRole('link', { name: 'Same-day catch-up' })).toBeVisible()
+  await expect(
+    page.locator('.today-schedule').getByRole('link', { name: 'Same-day catch-up', exact: true }),
+  ).toBeVisible()
+  await expect(comingUp.getByRole('link', { name: 'Same-day catch-up' })).toHaveCount(0)
   await expect(comingUp.getByRole('link', { name: 'Next-day coffee' })).toBeVisible()
   const moreCommitments = comingUp.getByText(/^Show \d+ more$/)
   if (await moreCommitments.isVisible()) await moreCommitments.click()
   await expect(comingUp.getByRole('link', { name: 'Christmas Day', exact: true })).toBeVisible()
   await expect(comingUp.getByRole('link', { name: 'Previous day appointment' })).toHaveCount(0)
   await page.goto('/today?date=2026-12-10')
-  await expect(comingUp.getByRole('link', { name: 'Previous day appointment' })).toBeVisible()
+  await expect(
+    page
+      .locator('.today-schedule')
+      .getByRole('link', { name: 'Previous day appointment', exact: true }),
+  ).toBeVisible()
+  await expect(comingUp.getByRole('link', { name: 'Previous day appointment' })).toHaveCount(0)
 
   await page.goto('/calendar?date=2026-12-11')
   const highlights = page.locator('.calendar-highlights-list')
@@ -869,17 +915,15 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
   await overdueForm.getByLabel('Name', { exact: true }).fill('Overdue form')
   await overdueForm.getByLabel('Deadline').fill('2020-01-01')
   await overdueForm.getByRole('button', { name: 'Add task', exact: true }).click()
-  const insights = page.locator('section').filter({
-    has: page.getByRole('heading', { name: 'Needs your attention' }),
-  })
-  await expect(insights.getByRole('link', { name: '1 overdue task' })).toBeVisible()
+  const overdueTask = page.locator('.today-schedule-row').filter({ hasText: 'Overdue form' })
+  await expect(overdueTask.getByText('Overdue 1 Jan', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '1 overdue task', exact: true })).toHaveCount(0)
   await page.reload()
-  await expect(insights.getByRole('link', { name: '1 overdue task' })).toBeVisible()
-  await page
-    .locator('.today-schedule')
+  await expect(overdueTask.getByText('Overdue 1 Jan', { exact: true })).toBeVisible()
+  await overdueTask
     .getByRole('button', { name: 'Complete scheduled Overdue form', exact: true })
     .click()
-  await expect(insights.getByRole('link', { name: '1 overdue task' })).toHaveCount(0)
+  await expect(overdueTask.getByText('Overdue 1 Jan', { exact: true })).toHaveCount(0)
   page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Reopen scheduled Updated workout', exact: true }).click()
   const completeWorkout = page.getByRole('button', {
@@ -896,7 +940,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
     'aria-pressed',
     'true',
   )
-  await page.goto('/settings/workspace')
+  await page.goto('/settings/workspace#capabilities')
   await page.getByRole('checkbox', { name: 'Fitness', exact: true }).uncheck()
   await page.getByRole('button', { name: 'Save workspace' }).click()
   await nav.getByRole('link', { name: 'My Life' }).click()
@@ -980,14 +1024,14 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
     await other.getByLabel('Email', { exact: true }).fill(email)
     await other.getByLabel('Password', { exact: true }).fill(password)
     await other.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await expect(other.getByText('Train ticket')).toBeVisible()
+    await expectPersistedRecord(other, other.getByText('Train ticket'))
     await expect(other.getByText('£39.73', { exact: true })).toBeVisible()
     await other.setViewportSize({ width: 390, height: 844 })
     expect(await other.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     )
     await openModule(other, 'Notes')
-    await expect(other.getByText('Weekend plans', { exact: true })).toBeVisible()
+    await expectPersistedRecord(other, other.getByText('Weekend plans', { exact: true }))
     expect(await other.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     )
@@ -1009,7 +1053,7 @@ test('persists the Stage 4 domain records after reload', async ({ page, browser,
     await confirmation.getByLabel('Password', { exact: true }).fill(password)
     await confirmation.getByLabel('Type DELETE to confirm').fill('DELETE')
     await confirmation.getByRole('button', { name: 'Permanently delete my account' }).click()
-    await expect(other.getByRole('heading', { name: 'Sign in to Dayfold' })).toBeVisible()
+    await expect(other.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
     await other.goto('/money')
     await expect(other).toHaveURL(/\/login$/)
   } finally {

@@ -2,8 +2,10 @@ import type { ModuleIdentifier } from './workspace.types.js'
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { UsersRepository } from './users.repository.js'
 import type { ReplaceModules, UpdatePreferences } from './workspace.dto.js'
-import { DEFAULT_PREFERENCES, MODULE_IDS } from './workspace.types.js'
+import { DEFAULT_PREFERENCES, LIFE_SPACE_IDS, MODULE_IDS } from './workspace.types.js'
 import type {
+  LifeSpaceId,
+  LifeSpacePreferences,
   Preferences,
   WorkspaceConfiguration,
   WorkspaceModuleSetting,
@@ -70,6 +72,20 @@ export class UsersService {
     id: ModuleIdentifier,
   ): Promise<{ enabled: boolean; visibilityChangedAt: Date | null }> {
     return this.repository.moduleVisibility(userId, id)
+  }
+
+  async getLifeSpaces(userId: string): Promise<LifeSpacePreferences> {
+    const visible = (await this.repository.visibleLifeSpaces(userId)) ?? LIFE_SPACE_IDS
+    return {
+      visible: visible.filter((id): id is LifeSpaceId =>
+        LIFE_SPACE_IDS.some((known) => known === id),
+      ),
+    }
+  }
+
+  async updateLifeSpaces(userId: string, visible: LifeSpaceId[]): Promise<LifeSpacePreferences> {
+    await this.repository.setVisibleLifeSpaces(userId, visible)
+    return { visible }
   }
 
   async getModules(userId: string): Promise<WorkspaceConfiguration> {

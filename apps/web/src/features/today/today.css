@@ -14,7 +14,6 @@
   --today-event: #e1e5eb;
   --today-workout: #f0e2d5;
   --today-payment: #f0dedb;
-  font-family: system-ui, sans-serif;
   --today-briefing: #eceee2;
   --today-edge: #cec8bd;
 }
@@ -453,8 +452,7 @@
   line-height: 1.2;
 }
 
-.today-more-upcoming summary,
-.water-amount summary {
+.today-more-upcoming summary {
   width: fit-content;
   color: var(--accent-ink);
   cursor: pointer;
@@ -516,116 +514,6 @@
   padding-top: 9px;
 }
 
-.check-in-grid {
-  display: grid;
-  grid-template-columns: 0.94fr 1.13fr 0.94fr;
-  align-items: stretch;
-  margin-block: 10px 3px;
-}
-
-.check-in-metric {
-  min-width: 0;
-  padding-inline: 10px;
-}
-
-.check-in-metric:first-child {
-  padding-inline-start: 0;
-}
-
-.check-in-metric:last-child {
-  padding-inline-end: 0;
-}
-
-.check-in-metric + .check-in-metric {
-  border-inline-start: 1px solid var(--line);
-}
-
-.check-in-metric h3 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 0 7px;
-  font-size: 0.98rem;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.check-in-metric h3 svg {
-  flex: none;
-  color: var(--accent-ink);
-}
-
-.check-in-metric p {
-  margin: 0 0 7px;
-  font-size: 0.82rem;
-}
-
-.water-steps,
-.check-in-moods,
-.check-in-energy,
-.water-amount-options {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.water-steps {
-  gap: 10px;
-}
-
-.water-steps button {
-  display: grid;
-  width: 39px;
-  height: 39px;
-  place-items: center;
-}
-
-.water-amount {
-  margin-top: 5px;
-}
-
-.water-amount-options {
-  flex-wrap: wrap;
-}
-
-.water-amount-options button,
-.check-in-moods button {
-  display: grid;
-  min-width: 26px;
-  min-height: 32px;
-  place-items: center;
-  border-radius: 10px;
-}
-
-.check-in-moods,
-.check-in-energy {
-  min-height: 39px;
-}
-
-.check-in-moods button[aria-pressed='true'],
-.water-amount-options button[aria-pressed='true'] {
-  background: var(--paper-accent);
-  color: var(--accent-ink);
-}
-
-.check-in-energy button {
-  display: grid;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  min-height: 32px;
-}
-
-.check-in-energy span {
-  height: 13px;
-  border-radius: 5px;
-  background: var(--track);
-}
-
-.check-in-energy button[data-filled='true'] span {
-  background: var(--active);
-}
-
 .today-assistance {
   display: grid;
   gap: 12px;
@@ -650,18 +538,18 @@
     grid-column: 2;
   }
 
-  .check-in-grid {
+  .today-v2 .check-in-grid {
     grid-template-columns: 1fr;
     gap: 8px;
   }
 
-  .check-in-metric,
-  .check-in-metric + .check-in-metric {
+  .today-v2 .check-in-metric,
+  .today-v2 .check-in-metric + .check-in-metric {
     padding: 9px 0 0;
     border-inline-start: 0;
   }
 
-  .check-in-metric + .check-in-metric {
+  .today-v2 .check-in-metric + .check-in-metric {
     border-top: 1px solid var(--line);
   }
 }
@@ -698,16 +586,16 @@
     min-height: 0;
   }
 
-  .check-in-grid {
+  .today-v2 .check-in-grid {
     grid-template-columns: 0.9fr 1.15fr 0.9fr;
     gap: 0;
   }
 
-  .check-in-metric {
+  .today-v2 .check-in-metric {
     padding: 0 9px;
   }
 
-  .check-in-metric + .check-in-metric {
+  .today-v2 .check-in-metric + .check-in-metric {
     padding: 0 9px;
     border-top: 0;
     border-inline-start: 1px solid var(--line);
@@ -800,15 +688,25 @@
     inset-block-start: 9px;
   }
 
-  .check-in-grid {
+  .today-v2 .check-in-grid {
     grid-template-columns: 1fr 1.35fr;
   }
 
-  .check-in-metric:last-child {
+  .today-v2 .check-in-metric:last-child {
     grid-column: 1 / -1;
     margin-top: 10px;
     padding: 9px 0 0;
     border-top: 1px solid var(--line);
     border-inline-start: 0;
   }
+}
+
+.today-greeting h1,
+.today-v2 .today-card h2 {
+  font-weight: 600;
+}
+
+.today-v2 .today-item-copy small,
+.today-v2 .today-card-caption {
+  line-height: 1.45;
 }

@@ -11,7 +11,7 @@ export const MODULES = {
   fitness: 'Fitness',
   notebook: 'Notebook',
   money: 'Money',
-  rules: 'Rules',
+  rules: 'Habits & commitments',
 } as const
 
 export type ModuleId = keyof typeof MODULES

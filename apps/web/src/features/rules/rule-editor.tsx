@@ -12,6 +12,7 @@ export interface RuleDraft {
   kind: RuleKind
   id?: string
   occurrenceDate?: string
+  defaultCategory?: string
 }
 
 export function RuleEditor({
@@ -32,7 +33,13 @@ export function RuleEditor({
       ) : draft.id && !query.data ? (
         <RequestFailure error={query.error} retry={() => void query.refetch()} />
       ) : (
-        <RuleForm kind={kind} rule={draft.id ? query.data : undefined} day={day} close={close} />
+        <RuleForm
+          kind={kind}
+          rule={draft.id ? query.data : undefined}
+          day={day}
+          close={close}
+          defaultCategory={draft.defaultCategory}
+        />
       )}
       {draft.id && kind !== 'commitment' && query.data && !query.data.retired && (
         <ReminderEditor
@@ -49,11 +56,13 @@ export function RuleEditor({
 function RuleForm({
   kind,
   rule,
+  defaultCategory,
   day,
   close,
 }: {
   kind: RuleKind
   rule?: Rule
+  defaultCategory?: string
   day: string
   close: () => void
 }) {
@@ -99,7 +108,10 @@ function RuleForm({
           title: value('title'),
           description:
             kind === 'routine' ? (rule?.description ?? null) : value('description') || null,
-          category: kind === 'routine' ? (rule?.category ?? null) : value('category') || null,
+          category:
+            kind === 'routine'
+              ? (rule?.category ?? defaultCategory ?? null)
+              : value('category') || null,
           ...scheduling,
         },
       },
@@ -133,7 +145,11 @@ function RuleForm({
             </label>
             <label>
               Category
-              <input name="category" maxLength={60} defaultValue={rule?.category ?? ''} />
+              <input
+                name="category"
+                maxLength={60}
+                defaultValue={rule?.category ?? defaultCategory ?? ''}
+              />
             </label>
           </>
         )}

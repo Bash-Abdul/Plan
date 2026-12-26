@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell } from 'lucide-react'
 import { ErrorNotice } from '../../../app/feedback'
 import { ApiError, api } from '../../../shared/api/client'
-import { Card } from '../../../shared/ui/planner-ui'
+import { SettingsCard } from '../../settings/settings-card'
 import { useWorkspace } from '../../workspace/workspace-context'
 import {
   isRegistered,
@@ -57,31 +57,31 @@ export function BrowserPushSettings({ enabled }: { enabled: boolean }) {
 
   if (!supported)
     return (
-      <Card title="Browser notifications">
-        <p className="muted">
+      <SettingsCard title="Browser notifications" icon={Bell} tone="slate">
+        <p className="profile-caption">
           This browser cannot receive push here. On iPhone or iPad, open Dayfold from your Home
           Screen.
         </p>
-      </Card>
+      </SettingsCard>
     )
   if (device.isPending) return null
   if (device.error)
     return (
-      <Card title="Browser notifications">
+      <SettingsCard title="Browser notifications" icon={Bell} tone="slate">
         <ErrorNotice error={device.error} />
-      </Card>
+      </SettingsCard>
     )
   if (!device.data)
     return (
-      <Card title="Browser notifications">
-        <p className="muted">Push is unavailable on this Dayfold server.</p>
-      </Card>
+      <SettingsCard title="Browser notifications" icon={Bell} tone="slate">
+        <p className="profile-caption">Push is unavailable on this Dayfold server.</p>
+      </SettingsCard>
     )
   const denied = Notification.permission === 'denied'
 
   return (
-    <Card title="Browser notifications">
-      <p className="muted">
+    <SettingsCard title="Browser notifications" icon={Bell} tone="slate">
+      <p className="profile-caption">
         {device.data.registered
           ? enabled
             ? 'This browser is subscribed.'
@@ -89,20 +89,24 @@ export function BrowserPushSettings({ enabled }: { enabled: boolean }) {
           : 'Get a discreet alert on this device when something needs your attention.'}
       </p>
       {denied && (
-        <p className="muted">Allow notifications in your browser settings to subscribe.</p>
+        <p className="profile-caption">
+          Allow notifications in your browser settings to subscribe.
+        </p>
       )}
-      <button
-        type="button"
-        className="pill"
-        disabled={change.isPending || (!device.data.registered && denied)}
-        onClick={() =>
-          change.mutate(device.data?.registered ? removeBrowserPush(account.id) : turnOn())
-        }
-      >
-        <Bell size={15} aria-hidden="true" />
-        {device.data.registered ? 'Remove this browser' : 'Subscribe this browser'}
-      </button>
+      <div className="browser-push-actions">
+        <button
+          type="button"
+          className="pill"
+          disabled={change.isPending || (!device.data.registered && denied)}
+          onClick={() =>
+            change.mutate(device.data?.registered ? removeBrowserPush(account.id) : turnOn())
+          }
+        >
+          <Bell size={15} aria-hidden="true" />
+          {device.data.registered ? 'Remove this browser' : 'Subscribe this browser'}
+        </button>
+      </div>
       {change.error && <ErrorNotice error={change.error} />}
-    </Card>
+    </SettingsCard>
   )
 }

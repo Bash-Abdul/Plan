@@ -1,4 +1,8 @@
-import { BadRequestException, InternalServerErrorException } from '@nestjs/common'
+import {
+  BadRequestException,
+  InternalServerErrorException,
+  PreconditionFailedException,
+} from '@nestjs/common'
 import express from 'express'
 import type { Express, Request, Response } from 'express'
 import type { Environment } from '../config/environment.js'
@@ -29,16 +33,33 @@ export function mountAuthRoutes(server: Express, auth: Auth, env: Environment): 
       response: Response,
     ): Promise<void> => {
       const hasBody = request.method !== 'GET' && request.method !== 'HEAD'
+      const headers = authenticationHeaders(request)
+      const profileUpdate =
+        request.method === 'POST' && request.path.replace(/\/$/, '') === AUTH_PATH + '/update-user'
       const authRequest = new Request(env.baseUrl + request.originalUrl, {
         method: request.method,
-        headers: authenticationHeaders(request),
+        headers,
         body: hasBody && Buffer.isBuffer(request.body) ? Uint8Array.from(request.body) : undefined,
       })
       if (authRequest.body && request.is('application/json')) {
+        let body: unknown
         try {
-          await authRequest.clone().json()
+          body = await authRequest.clone().json()
         } catch {
           throw new BadRequestException('Malformed JSON')
+        }
+        if (profileUpdate && typeof body === 'object' && body !== null && 'name' in body) {
+          const { name } = body
+          if (typeof name !== 'string' || !name.trim() || name.length > 100) {
+            throw new BadRequestException('Invalid display name')
+          }
+        }
+      }
+      const expectedAccount = request.get('X-Dayfold-Account')
+      if (profileUpdate && expectedAccount !== undefined) {
+        const session = await auth.api.getSession({ headers })
+        if (session && session.user.id !== expectedAccount) {
+          throw new PreconditionFailedException('The signed-in account has changed')
         }
       }
       const result = await auth.handler(authRequest)

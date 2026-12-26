@@ -12,11 +12,13 @@ import { PriorityChoices } from './priority-choices'
 export function TaskEditor({
   task,
   occurrenceDate,
+  defaultCategory,
   day,
   close,
 }: {
   task?: Task
   occurrenceDate?: string
+  defaultCategory?: string
   day: string
   close: () => void
 }) {
@@ -42,7 +44,9 @@ export function TaskEditor({
           scheduledDate: value('scheduledDate') || null,
           scheduledTime: value('scheduledTime') || null,
           deadline: value('deadline') || null,
-          categoryId: task?.category?.id ?? null,
+          ...(task || !defaultCategory
+            ? { categoryId: task?.category?.id ?? null }
+            : { categoryName: defaultCategory }),
         },
       })
       close()

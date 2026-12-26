@@ -102,6 +102,7 @@ model UserPreference {
   theme                 Theme     @default(system)
   firstDayOfWeek        Int       @default(1)
   onboardingCompletedAt DateTime?
+  visibleLifeSpaces     String[]  @default(["wellbeing", "home", "finances"])
 }
 
 enum ModuleId {

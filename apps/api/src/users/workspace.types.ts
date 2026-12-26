@@ -39,3 +39,10 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = {
   firstDayOfWeek: 1,
   onboardingCompletedAt: null,
 }
+
+export const LIFE_SPACE_IDS = ['wellbeing', 'home', 'finances'] as const
+export type LifeSpaceId = (typeof LIFE_SPACE_IDS)[number]
+
+export interface LifeSpacePreferences {
+  visible: LifeSpaceId[]
+}

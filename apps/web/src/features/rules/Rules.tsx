@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
 import { CheckCircle2, Pencil, Sparkles } from 'lucide-react'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import { usePlannerQuery } from '../../shared/api/planner-queries'
@@ -15,23 +14,12 @@ import { RuleEditor } from './rule-editor'
 import type { RuleDraft } from './rule-editor'
 import { RuleOccurrenceContent } from './rule-occurrence'
 
-export function Rules() {
-  return (
-    <>
-      <div className="pagehead">
-        <h1>Rules</h1>
-      </div>
-      <RuleWorkspace section="rules" />
-    </>
-  )
-}
-
 export function RuleWorkspace({
   section,
-  heading,
+  excludeHousehold = false,
 }: {
   section: RuleSection
-  heading?: (action: ReactNode) => ReactNode
+  excludeHousehold?: boolean
 }) {
   const date = usePlannerDate()
   const link = usePlannerRecordLink()
@@ -50,11 +38,14 @@ export function RuleWorkspace({
   const kind: RuleKind = routines ? 'routine' : 'habit'
   const opened =
     editor ?? (link.recordId ? { kind, id: link.recordId, occurrenceDate: date.day } : undefined)
-  const scheduled = query.data?.occurrences ?? []
+  const inScope = (item: { category: string | null }): boolean =>
+    !excludeHousehold || item.category?.trim().toLowerCase() !== 'home'
+  const scheduled = query.data?.occurrences.filter(inScope) ?? []
   const commitments = query.data?.rules.filter((rule) => rule.kind === 'commitment') ?? []
   const definitions = all
     ? (query.data?.rules.filter(
         (rule) =>
+          inScope(rule) &&
           (rule.kind === kind || (routines && rule.kind === 'activity')) &&
           !scheduled.some((occurrence) => occurrence.id === rule.id),
       ) ?? [])
@@ -110,18 +101,12 @@ export function RuleWorkspace({
       <button type="button" className="pill" aria-pressed={all} onClick={() => setAll(!all)}>
         {all ? 'Scheduled only' : routines ? 'All routines' : 'All habits'}
       </button>
-      {!routines && <Add label="Add habit" onClick={() => setEditor({ kind: 'habit' })} />}
     </div>
   )
   const empty = !scheduled.length && !definitions.length
 
   return (
     <>
-      {heading?.(
-        <button className="pill primary" type="button" onClick={() => setEditor({ kind })}>
-          <span aria-hidden="true">+ </span>Add routine
-        </button>,
-      )}
       <PlannerWeek {...date} />
       {query.isPending && <Loading label={routines ? 'Loading routines…' : 'Loading rules…'} />}
       {query.error &&

@@ -1,5 +1,6 @@
 import { Check, Pencil } from 'lucide-react'
 import { useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
 import { asDate, dateKey, fmt, short, shift } from '../../shared/planner/model'
@@ -9,7 +10,7 @@ import {
   usePlannerDate,
   usePlannerRecordLink,
 } from '../../shared/planner/planner-date'
-import { Add, Bar, Card, Empty, Segment } from '../../shared/ui/planner-ui'
+import { Add, Bar, Card, Empty } from '../../shared/ui/planner-ui'
 import type { TrainingPeriod, WorkoutPlan } from './fitness-api'
 import { FitnessEditor } from './fitness-editor'
 import type { FitnessDraft } from './fitness-editor'
@@ -17,7 +18,9 @@ import type { FitnessDraft } from './fitness-editor'
 export function Fitness() {
   const date = usePlannerDate()
   const link = usePlannerRecordLink()
-  const [tab, setTab] = useState<'Training' | 'Health log'>('Training')
+  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const quick = params.get('add')
   const [editor, edit] = useState<FitnessDraft>()
   const [confirmLog, setConfirmLog] = useState<string>()
   const [goal, setGoal] = useState<{ week: string; count: string }>()
@@ -41,26 +44,37 @@ export function Fitness() {
   const monthly = usePlannerQuery<TrainingPeriod>(
     'fitness',
     '/fitness?' + new URLSearchParams({ from: monthStart, to: monthEnd }),
-    tab === 'Training',
   )
   const activeEditor =
     editor ??
+    (quick === 'plan' || quick === 'log' ? { kind: quick, day: date.day } : undefined) ??
     (linked.data && link.recordId
       ? { kind: 'plan' as const, day: date.day, plan: linked.data }
       : undefined)
 
   return (
     <>
-      <div className="pagehead">
-        <h1>Fitness</h1>
-        <Segment values={['Training', 'Health log']} value={tab} onChange={setTab} />
-        <button
-          type="button"
-          className="pill primary"
-          onClick={() => edit({ kind: tab === 'Training' ? 'plan' : 'measurement', day: date.day })}
-        >
-          {tab === 'Training' ? '+ Plan workout' : '+ Add entry'}
-        </button>
+      <div className="life-heading">
+        <div>
+          <h1>Fitness</h1>
+          <p>Plan training, review the week and log what you’ve completed.</p>
+        </div>
+        <div className="life-heading-actions">
+          <button
+            className="pill"
+            type="button"
+            onClick={() => navigate('/my-life/wellbeing/records?date=' + date.day)}
+          >
+            Health log
+          </button>
+          <button
+            type="button"
+            className="pill primary"
+            onClick={() => edit({ kind: 'plan', day: date.day })}
+          >
+            + Plan workout
+          </button>
+        </div>
       </div>
       <PlannerWeek {...date} />
       {save.error && <ErrorNotice error={save.error} />}
@@ -69,31 +83,9 @@ export function Fitness() {
         <Loading label="Loading fitness…" />
       ) : !data.data ? (
         <RequestFailure error={data.error} retry={() => void data.refetch()} />
-      ) : tab === 'Health log' ? (
-        <Card title="Health log" className="planner-surface">
-          {!data.data.measurements.length && <Empty>No health entries this week.</Empty>}
-          {data.data.measurements.map((entry) => (
-            <div key={entry.id} className="row">
-              <span className="row-title">
-                {entry.name}
-                <small>
-                  {short(entry.date)} · {entry.amount} {entry.unit}
-                </small>
-              </span>
-              <button
-                type="button"
-                className="edit"
-                aria-label={'Edit ' + entry.name}
-                onClick={() => edit({ kind: 'measurement', day: entry.date, measurement: entry })}
-              >
-                <Pencil size={15} aria-hidden="true" />
-              </button>
-            </div>
-          ))}
-        </Card>
       ) : (
         <>
-          <Card className="fitness-hero planner-surface">
+          <Card className="fitness-hero life-work-panel life-training-overview">
             <div>
               <small>Workouts this week</small>
               <div className="hero-score">
@@ -154,9 +146,9 @@ export function Fitness() {
               />
             </div>
           </Card>
-          <div className="split section-gap planner-wide-left">
+          <div className="life-training-grid section-gap">
             <div className="stack">
-              <Card title="Workout log" className="planner-surface">
+              <Card title="Workout log" className="life-work-panel">
                 {days.map((day) => {
                   const plans = data.data?.plans.filter((plan) => plan.date === day) ?? []
                   return (
@@ -214,7 +206,7 @@ export function Fitness() {
               </Card>
               <Card
                 title="Workout history"
-                className="planner-surface"
+                className="life-work-panel"
                 action={
                   <button
                     type="button"
@@ -255,7 +247,7 @@ export function Fitness() {
             </div>
             <Card
               title="Training calendar"
-              className="planner-surface"
+              className="life-work-panel"
               action={<small>{fmt(date.day, { month: 'long' })}</small>}
             >
               <div className="mini-calendar">
@@ -298,7 +290,11 @@ export function Fitness() {
           draft={activeEditor}
           close={() => {
             edit(undefined)
-            link.clear()
+            if (params.has('add')) {
+              const next = new URLSearchParams(params)
+              next.delete('add')
+              setParams(next, { replace: true })
+            } else link.clear()
           }}
         />
       )}

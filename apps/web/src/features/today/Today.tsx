@@ -5,14 +5,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ClipboardList,
-  CreditCard,
   Droplet,
   Dumbbell,
   HeartPulse,
   MoreHorizontal,
   Plus,
   RefreshCw,
-  Utensils,
 } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
@@ -20,8 +18,9 @@ import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queri
 import { asDate, shift } from '../../shared/planner/model'
 import { usePlannerDate } from '../../shared/planner/planner-date'
 import { Bar, Card, Empty, Toggle } from '../../shared/ui/planner-ui'
-import type { SchedulePage } from '../calendar/schedule-api'
+import type { ScheduleKind, SchedulePage } from '../calendar/schedule-api'
 import { activityLabels, scheduledTaskToggle } from '../calendar/schedule-api'
+import { activityIcons } from '../calendar/activity-icon'
 import type { CalendarEvent } from '../calendar/calendar-api'
 import { holidaysInRange, readHolidayRegion } from '../calendar/calendar-holidays'
 import { calendarDayHref, calendarList } from '../calendar/calendar-list'
@@ -41,7 +40,6 @@ import { useModules } from '../workspace/workspace-api'
 import { useWorkspace } from '../workspace/workspace-context'
 import { AssistanceIntroduction } from '../assistance/assistance-introduction'
 import { TodayInsights } from './today-insights'
-import { TodayReminders } from './today-reminders'
 import './today.css'
 
 const sections = {
@@ -75,23 +73,25 @@ interface Dashboard {
   progressComplete: boolean
 }
 
+interface ScheduleRow {
+  key: string
+  title: string
+  time: string | null
+  kind: ScheduleKind
+  metadata: string
+  done?: boolean
+  busy?: boolean
+  href?: string
+  toggle?: () => void
+  edit?: () => void
+  routine?: RuleOccurrence
+}
+
 type Draft = { id?: string; occurrenceDate?: string }
 
 const percent = ({ completed, total }: Progress) =>
   total ? Math.round((100 * completed) / total) : 0
 const noProgress: Progress = { completed: 0, total: 0 }
-const scheduleIcons = {
-  projection: ClipboardList,
-  task: ClipboardList,
-  event: CalendarDays,
-  workout: Dumbbell,
-  meal: Utensils,
-  habit: CheckCircle2,
-  routine: HeartPulse,
-  activity: HeartPulse,
-  commitment: CheckCircle2,
-} as const
-
 function elapsedMinutes(start: string | null, end: string | null): string | undefined {
   if (!start || !end) return undefined
   const minutes = Math.round((Date.parse(end) - Date.parse(start)) / 60_000)
@@ -164,19 +164,21 @@ export function Today() {
         : [],
       date.day,
       holidaySetting,
-    ).map((entry) => {
-      const event = eventDates.get(entry.key)
-      return {
-        ...entry,
-        metadata: [dueDate(entry.date), event && eventTime(event)].filter(Boolean).join(' · '),
-        kind: entry.holiday ? 'holiday' : 'event',
-      }
-    }),
+    )
+      .map((entry) => {
+        const event = eventDates.get(entry.key)
+        return {
+          ...entry,
+          metadata: [dueDate(entry.date), event && eventTime(event)].filter(Boolean).join(' · '),
+          kind: entry.holiday ? ('holiday' as const) : ('event' as const),
+        }
+      })
+      .filter((entry) => entry.holiday || entry.date > date.day),
     ...(unified.data?.items ?? [])
       .filter(
         (entry) =>
           permitted.has(entry.domain) &&
-          entry.date >= date.day &&
+          entry.date > date.day &&
           ((entry.kind === 'bill' && entry.state !== 'paid') || entry.kind === 'commitment'),
       )
       .map((entry) => ({
@@ -184,6 +186,7 @@ export function Today() {
         metadata: [
           entry.payment &&
             formatMoney(entry.payment.amountMinor, entry.payment.currency, preferences.locale),
+          entry.payment?.automatic ? 'Automatic' : null,
           dueDate(entry.date),
           entry.time,
         ]
@@ -201,12 +204,6 @@ export function Today() {
   const workouts = enabled.includes('fitness') ? (data?.workouts ?? []) : []
   const meals = enabled.includes('groceries') ? (data?.meals ?? []) : []
   const checkIn = showRoutines ? data?.checkIn : null
-  const extraActivities = (unified.data?.items ?? []).filter(
-    ({ kind, domain, date: when }) =>
-      when === date.day &&
-      permitted.has(domain) &&
-      ['bill', 'review', 'shopping', 'commitment', 'deadline'].includes(kind),
-  )
   const backlog = data?.backlog ?? []
   const backlogIds = new Set(backlog.map((task) => task.id))
   const tasksWithoutTime = [
@@ -220,18 +217,35 @@ export function Today() {
     ),
   ]
   const responsibilities = [...backlog, ...tasksWithoutTime]
+  const isOverdue = (task: Task): boolean =>
+    !task.completedAt && Boolean(task.deadline && task.deadline < date.today)
+  const showsOverdue = [...(showTasks ? (data?.tasks ?? []) : []), ...responsibilities].some(
+    isOverdue,
+  )
+  const responsibilityIds = new Set(responsibilities.map(({ id }) => id))
+  const extraActivities = (unified.data?.items ?? []).filter(
+    ({ kind, domain, sourceId, date: when }) =>
+      when === date.day &&
+      permitted.has(domain) &&
+      (kind !== 'deadline' || !responsibilityIds.has(sourceId)) &&
+      ['bill', 'review', 'shopping', 'commitment', 'deadline'].includes(kind),
+  )
+  const quickHabits = [
+    ...(showHabits ? (data?.habits ?? []) : []),
+    ...(showRoutines ? (data?.routines ?? []) : []),
+  ].filter((item) => !item.time || item.state === 'skipped')
   const carryOverCount = backlog.filter((task) =>
     task.scheduledDate
       ? task.scheduledDate < date.today
       : Boolean(task.deadline && task.deadline < date.today),
   ).length
-  const schedule = [
+  const schedule: ScheduleRow[] = [
     ...extraActivities.map((entry) => ({
       key: entry.key,
       title: entry.title,
       metadata: activityLabels[entry.kind],
       time: entry.time,
-      kind: 'projection' as const,
+      kind: entry.kind,
       done: entry.state === 'completed' || entry.state === 'paid',
       href: entry.href,
       toggle: entry.actions.includes('toggle-task')
@@ -248,7 +262,10 @@ export function Today() {
             time: task.scheduledTime,
             kind: 'task' as const,
             metadata:
-              task.category?.name ?? (task.deadline ? 'Due ' + dueDate(task.deadline) : 'Task'),
+              isOverdue(task) && task.deadline
+                ? 'Overdue ' + dueDate(task.deadline)
+                : (task.category?.name ??
+                  (task.deadline ? 'Due ' + dueDate(task.deadline) : 'Task')),
             done: Boolean(task.completedAt),
             toggle:
               !task.seriesId || task.occurrenceDate
@@ -289,7 +306,8 @@ export function Today() {
       metadata: meal.slot,
     })),
     ...(showRoutines ? (data?.routines ?? []) : [])
-      .concat(showHabits ? (data?.habits ?? []).filter((habit) => habit.time) : [])
+      .concat(showHabits ? (data?.habits ?? []) : [])
+      .filter((item) => item.time && item.state !== 'skipped')
       .map((item) => ({
         key: 'rule-' + item.id,
         title: item.title,
@@ -310,9 +328,13 @@ export function Today() {
             : undefined,
         busy: ruleWrite.isPending,
         href:
-          (item.kind === 'habit' ? '/rules' : '/self-care') +
+          (item.kind === 'habit' ? '/plan/routines' : '/self-care') +
           '?' +
-          new URLSearchParams({ date: date.day, record: item.id }),
+          new URLSearchParams({
+            date: date.day,
+            record: item.id,
+            ...(item.kind === 'habit' && { section: 'rules' }),
+          }),
       })),
   ].sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'))
 
@@ -332,7 +354,8 @@ export function Today() {
   }
 
   function upcomingRow(entry: (typeof comingUp)[number]) {
-    const Icon = entry.kind === 'bill' ? CreditCard : CalendarDays
+    const Icon =
+      entry.kind === 'holiday' ? CalendarDays : (activityIcons[entry.kind] ?? CalendarDays)
     return (
       <Link className="today-upcoming-row" to={entry.href} aria-label={entry.title} key={entry.key}>
         <span className="today-activity-icon" data-kind={entry.kind}>
@@ -380,6 +403,7 @@ export function Today() {
                   day={date.day}
                   planned={schedule.length}
                   unfinished={openResponsibilityCount}
+                  upcoming={comingUp[0]?.title}
                   calendar={showEvents}
                   holidays={holidaySetting}
                   canAddTask={showTasks}
@@ -450,15 +474,21 @@ export function Today() {
                   <Empty>No scheduled activities. The day is yours to plan.</Empty>
                 )}
                 {schedule.map((item) => {
-                  const Icon = scheduleIcons[item.kind]
-                  const time = item.time ?? (item.kind === 'event' ? 'All day' : 'Any time')
-                  const done = 'done' in item && item.done
+                  const Icon = activityIcons[item.kind] ?? ClipboardList
+                  const time =
+                    item.time ??
+                    (item.kind === 'event'
+                      ? 'All day'
+                      : item.kind === 'deadline' || item.kind === 'bill'
+                        ? 'Due'
+                        : 'Any time')
+                  const done = Boolean(item.done)
                   const icon = (
                     <span className="today-activity-icon" data-kind={item.kind}>
                       <Icon size={23} strokeWidth={1.55} aria-hidden="true" />
                     </span>
                   )
-                  if ('routine' in item && item.routine) {
+                  if (item.routine) {
                     const steps = item.routine.steps
                     return (
                       <details className="today-schedule-item today-routine" key={item.key}>
@@ -494,25 +524,25 @@ export function Today() {
                       <span className="today-item-time">{time}</span>
                       {icon}
                       <div className="today-item-copy">
-                        {'href' in item && item.href ? (
+                        {item.href ? (
                           <Link to={item.href}>{item.title}</Link>
                         ) : (
                           <strong>{item.title}</strong>
                         )}
                         <small>{item.metadata}</small>
                       </div>
-                      {'toggle' in item && item.toggle && (
+                      {item.toggle && (
                         <fieldset disabled={item.busy}>
                           <Toggle
                             label={
                               (done ? 'Reopen scheduled ' : 'Complete scheduled ') + item.title
                             }
-                            value={Boolean(done)}
+                            value={done}
                             onClick={item.toggle}
                           />
                         </fieldset>
                       )}
-                      {'edit' in item && item.edit ? (
+                      {item.edit ? (
                         <button
                           type="button"
                           className="today-row-action"
@@ -522,7 +552,6 @@ export function Today() {
                           <MoreHorizontal size={19} aria-hidden="true" />
                         </button>
                       ) : (
-                        'href' in item &&
                         item.href && (
                           <Link
                             className="today-row-action"
@@ -643,7 +672,7 @@ export function Today() {
               )}
               {date.day === date.today && (
                 <div className="today-assistance">
-                  <TodayInsights />
+                  <TodayInsights showsOverdue={showsOverdue} />
                   <AssistanceIntroduction />
                 </div>
               )}
@@ -725,23 +754,22 @@ export function Today() {
                   title="Habits and routines"
                   className="today-card today-habits"
                   action={
-                    <span>
-                      {
-                        [...data.habits, ...data.routines].filter(
-                          (item) => item.state === 'completed',
-                        ).length
-                      }{' '}
-                      of {data.habits.length + data.routines.length}
-                    </span>
+                    quickHabits.length > 0 && (
+                      <span>
+                        {quickHabits.filter((item) => item.state === 'completed').length} of{' '}
+                        {quickHabits.length}
+                      </span>
+                    )
                   }
                 >
-                  {!data.habits.length && !data.routines.length && (
-                    <Empty>No habits or routines planned.</Empty>
+                  {!quickHabits.length && (
+                    <Empty>
+                      {[...data.routines, ...data.habits].some(({ time }) => time)
+                        ? 'Timed routines and habits are in the schedule.'
+                        : 'No habits or routines planned.'}
+                    </Empty>
                   )}
-                  {data.habits.map((item) => (
-                    <RuleOccurrenceContent key={item.id} occurrence={item} compact />
-                  ))}
-                  {data.routines.map((item) =>
+                  {quickHabits.map((item) =>
                     item.kind === 'routine' ? (
                       <details className="today-habit-routine" key={item.id}>
                         <summary>
@@ -761,7 +789,10 @@ export function Today() {
                   )}
                   <div className="today-habit-links">
                     {showHabits && (
-                      <Link className="today-text-action" to={'/rules?date=' + date.day}>
+                      <Link
+                        className="today-text-action"
+                        to={'/plan/routines?section=rules&date=' + date.day}
+                      >
                         Open habits <ArrowRight size={14} aria-hidden="true" />
                       </Link>
                     )}
@@ -780,7 +811,6 @@ export function Today() {
                   </Card>
                 </div>
               )}
-              <TodayReminders day={date.day} enabled={permitted} />
             </div>
           </div>
           {(data.truncated || unified.data?.truncated) && (

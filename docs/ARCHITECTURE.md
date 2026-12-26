@@ -59,3 +59,7 @@ The browser push transport uses VAPID and a narrow browser-provider allowlist. T
 The proposed topology uses static web hosting, one persistent API, one persistent worker and private PostgreSQL. The release provisions schemas and queues once. Runtime services verify readiness independently. Same-site HTTPS origins and explicit CORS protect credentialed browser requests. Forwarded headers remain untrusted. [Production topology](adr/0007-portable-production-topology.md)
 
 Account export and deletion use an owner-scoped repository and an explicit reauthentication step for deletion. Worker jobs revalidate account and delivery state before external sends. The delivery ledger is used for retry safety and webhook reconciliation. [Account data and ingress decision](adr/0008-account-data-and-ingress.md) · [Technical privacy inventory](operations/privacy.md)
+
+## V2 My Life presentation preferences
+
+The Users module persists an ordered list of visible My Life cards on the existing preference row, through a dedicated account-scoped controller, service and repository path. The additive migration supplies the default order without changing existing module flags, assistance preferences or domain records. No worker or projection reads this presentation preference. Changing eligibility continues through the existing module configuration. [My Life design and audit](design/v2/MY-LIFE.md)

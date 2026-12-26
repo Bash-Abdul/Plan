@@ -18,8 +18,8 @@ import {
   ValidateNested,
 } from 'class-validator'
 
-import { MODULE_IDS, THEMES } from './workspace.types.js'
-import type { ModuleIdentifier } from './workspace.types.js'
+import { LIFE_SPACE_IDS, MODULE_IDS, THEMES } from './workspace.types.js'
+import type { LifeSpaceId, ModuleIdentifier } from './workspace.types.js'
 
 const CURRENCIES = Intl.supportedValuesOf('currency')
 
@@ -81,4 +81,13 @@ export class ReplaceModules {
   @ValidateNested({ each: true })
   @Type(() => ModuleSetting)
   declare modules: ModuleSetting[]
+}
+
+export class UpdateLifeSpaces {
+  @ApiProperty({ enum: LIFE_SPACE_IDS, isArray: true })
+  @IsArray()
+  @ArrayMaxSize(LIFE_SPACE_IDS.length)
+  @ArrayUnique()
+  @IsIn(LIFE_SPACE_IDS, { each: true })
+  declare visible: LifeSpaceId[]
 }

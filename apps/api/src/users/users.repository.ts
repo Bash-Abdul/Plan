@@ -2,7 +2,12 @@ import { Injectable } from '@nestjs/common'
 import { Database } from '../database/database.service.js'
 import type { ModuleId } from '../generated/prisma/enums.js'
 import { DEFAULT_PREFERENCES, MODULE_IDS } from './workspace.types.js'
-import type { ModuleIdentifier, Preferences, WorkspaceModuleSetting } from './workspace.types.js'
+import type {
+  LifeSpaceId,
+  ModuleIdentifier,
+  Preferences,
+  WorkspaceModuleSetting,
+} from './workspace.types.js'
 
 const PREFERENCE_FIELDS = {
   timezone: true,
@@ -52,6 +57,23 @@ export class UsersRepository {
       select: PREFERENCE_FIELDS,
     })
     return serializePreferences(row)
+  }
+
+  async visibleLifeSpaces(userId: string): Promise<string[] | undefined> {
+    const preference = await this.db.persistence.userPreference.findUnique({
+      where: { userId },
+      select: { visibleLifeSpaces: true },
+    })
+    return preference?.visibleLifeSpaces
+  }
+
+  async setVisibleLifeSpaces(userId: string, visibleLifeSpaces: LifeSpaceId[]): Promise<void> {
+    await this.db.persistence.userPreference.upsert({
+      where: { userId },
+      create: { userId, ...DEFAULT_PREFERENCES, visibleLifeSpaces },
+      update: { visibleLifeSpaces },
+      select: { userId: true },
+    })
   }
 
   async finishOnboarding(userId: string, completedAt: Date): Promise<Preferences> {

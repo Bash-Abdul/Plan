@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Mail } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ErrorNotice } from '../../app/feedback'
 import { apiVoid } from '../../shared/api/client'
@@ -130,7 +130,13 @@ export function VerifyEmail() {
   )
 }
 
-export function VerificationStatus({ account }: { account: Account }) {
+export function VerificationStatus({
+  account,
+  children,
+}: {
+  account: Account
+  children: ReactNode
+}) {
   const [showToast, setShowToast] = useState(false)
   const resend = useMutation({
     mutationKey: ['account', account.id, 'resend-verification'],
@@ -150,18 +156,27 @@ export function VerificationStatus({ account }: { account: Account }) {
     return () => window.clearTimeout(timeout)
   }, [showToast])
 
-  if (account.emailVerified) return <p>Email verified</p>
   return (
-    <div className="stack">
-      <p>Verify your email to receive planner reminders by email.</p>
-      <button
-        className="pill"
-        type="button"
-        onClick={() => resend.mutate()}
-        disabled={resend.isPending}
-      >
-        {resend.isPending ? 'Sending…' : 'Resend verification email'}
-      </button>
+    <div className="profile-account-controls">
+      <p className="profile-caption">
+        {account.emailVerified
+          ? 'Email verified.'
+          : 'Verify your email to receive reminders by email.'}
+      </p>
+      <div className="profile-action-tiles">
+        {!account.emailVerified && (
+          <button
+            className="pill"
+            type="button"
+            onClick={() => resend.mutate()}
+            disabled={resend.isPending}
+          >
+            <Mail size={17} aria-hidden="true" />
+            {resend.isPending ? 'Sending…' : 'Resend verification email'}
+          </button>
+        )}
+        {children}
+      </div>
       {resend.isSuccess && (
         <p className="muted">Check your inbox and spam folder for the verification link.</p>
       )}

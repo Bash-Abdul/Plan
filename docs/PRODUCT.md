@@ -39,3 +39,7 @@ Today surfaces a short list of unresolved conditions such as overdue tasks, upco
 ## Account data and communication preferences
 
 Users can download an account-scoped JSON archive or delete their account from Profile after confirming their password. Today introduces assistance to existing accounts that have yet to choose it. Assistance stays disabled for those accounts until enabled. Private aggregate email summaries are the default. Users can opt into more detailed briefings or unsubscribe from the corresponding planner email category without signing in.
+
+## V2 My Life spaces
+
+My Life groups activities into Wellbeing, Home and Finances. Space cards can be added, hidden, reordered or restored separately from enabling a capability. Hiding a card keeps its data, schedule projections and reminders. Workspace module settings continue to govern capability availability and delivery eligibility. Plan exposes routines, habits and commitments where Rules used to appear in navigation. Domain data remains canonical. See the [V2 My Life capability audit](design/v2/MY-LIFE.md).

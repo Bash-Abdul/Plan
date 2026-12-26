@@ -1,5 +1,6 @@
 import { SlidersHorizontal } from 'lucide-react'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import { usePlannerQuery, usePlannerWrite } from '../../shared/api/planner-queries'
 import { fmt, shift, short } from '../../shared/planner/model'
@@ -19,7 +20,9 @@ import type { Task, TaskPage } from './task-api'
 export function Tasks() {
   const calendar = usePlannerDate()
   const { day, today, firstDay } = calendar
-  const [view, setView] = useState<'Day' | 'Week' | 'All'>('Day')
+  const [viewParams, setViewParams] = useSearchParams()
+  const requestedView = viewParams.get('view')
+  const view = requestedView === 'all' ? 'All' : requestedView === 'week' ? 'Week' : 'Day'
   const [status, setStatus] = useState('')
   const [sort, setSort] = useState('schedule')
   const [offset, setOffset] = useState(0)
@@ -86,7 +89,12 @@ export function Tasks() {
           value={view}
           onChange={(value) => {
             setOffset(0)
-            setView(value)
+            setViewParams((current) => {
+              const next = new URLSearchParams(current)
+              if (value === 'Day') next.delete('view')
+              else next.set('view', value.toLowerCase())
+              return next
+            })
           }}
         />
         <span className="subtle-add">

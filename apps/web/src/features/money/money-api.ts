@@ -92,3 +92,12 @@ export function formatMoney(minor: string, currency: string, locale: string): st
     )
     .join('')
 }
+
+export function financeView(
+  params: URLSearchParams,
+): 'overview' | 'transactions' | 'bills' | 'budgets' {
+  const view = params.get('section')
+  if (view === 'spending' || view === 'income') return 'transactions'
+  if (view === 'transactions' || view === 'bills' || view === 'budgets') return view
+  return 'overview'
+}

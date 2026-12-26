@@ -1,3 +1,4 @@
+import { Download, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -61,14 +62,14 @@ export function AccountData({ accountId }: { accountId: string }) {
 
   return (
     <div className="stack">
-      <h3>Account data</h3>
-      <div className="form-actions">
+      <div className="profile-action-tiles">
         <button
           className="pill"
           type="button"
           disabled={Boolean(busy)}
           onClick={() => void download()}
         >
+          <Download size={15} aria-hidden="true" />{' '}
           {busy === 'export' ? 'Preparing download…' : 'Download my data'}
         </button>
         <button
@@ -80,7 +81,7 @@ export function AccountData({ accountId }: { accountId: string }) {
             setDeleting(true)
           }}
         >
-          Delete account
+          <Trash2 size={15} aria-hidden="true" /> Delete account
         </button>
       </div>
       {!deleting && error instanceof ApiError && error.status === 413 ? (

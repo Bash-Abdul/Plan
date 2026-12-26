@@ -89,6 +89,7 @@ export function TodayBriefing({
   day,
   planned,
   unfinished,
+  upcoming,
   calendar,
   holidays,
   canAddTask,
@@ -97,6 +98,7 @@ export function TodayBriefing({
   day: string
   planned: number
   unfinished: number
+  upcoming?: string
   calendar: boolean
   holidays: string | null
   canAddTask: boolean
@@ -111,19 +113,25 @@ export function TodayBriefing({
       new URLSearchParams(href.split('?')[1]).get('date') === day &&
       lines?.length,
   )
-  const plannedText = planned === 1 ? '1 planned activity' : planned + ' planned activities'
-  const unfinishedText =
-    unfinished === 1 ? '1 unfinished responsibility' : unfinished + ' unfinished responsibilities'
-  const summary =
-    planned || unfinished
-      ? 'You have ' + plannedText + (unfinished ? ' and ' + unfinishedText : '') + '.'
-      : 'Your day is open. Add something you’d like to make time for.'
+  const pace =
+    planned >= 5
+      ? 'It’s a full day. Take a look at what’s ahead and decide what needs your time first.'
+      : planned
+        ? 'You have a few things planned. Take a moment to check how they fit together.'
+        : 'The day is looking clear. Make time for something you’d like to get to.'
+  const followUp = unfinished
+    ? unfinished === 1
+      ? ' There’s one unfinished item you can pick up when you’re ready.'
+      : ' You can review your unfinished items and choose what to pick up next.'
+    : upcoming
+      ? ' Next up: ' + upcoming + '.'
+      : ''
   return (
     <section className="today-briefing" aria-label="Daily briefing">
       <Sparkles size={38} strokeWidth={1.2} aria-hidden="true" />
       <div className="today-briefing-copy">
         <h2>{briefing?.title ?? 'Your day at a glance'}</h2>
-        <p>{briefing?.lines?.join(' · ') ?? summary}</p>
+        <p>{pace + followUp}</p>
       </div>
       <div className="today-actions">
         {calendar ? (
@@ -136,7 +144,7 @@ export function TodayBriefing({
             Add a task
           </button>
         ) : (
-          <Link className="pill primary" to="/settings/workspace">
+          <Link className="pill primary" to="/settings/profile#capabilities">
             Choose modules
           </Link>
         )}

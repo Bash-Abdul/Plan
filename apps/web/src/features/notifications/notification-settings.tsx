@@ -1,8 +1,13 @@
+import { Bell, Mail, Smartphone } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
+import type { ReactElement } from 'react'
 import { ErrorNotice, Loading, RequestFailure } from '../../app/feedback'
 import { api } from '../../shared/api/client'
+import { sessionKey } from '../../shared/api/query-client'
 import { AssistanceSettings } from '../assistance/assistance-settings'
+import type { Account } from '../auth/session'
+import { SettingsCard, SettingsGlyph } from '../settings/settings-card'
 import { useWorkspace } from '../workspace/workspace-context'
 
 interface Channels {
@@ -10,7 +15,17 @@ interface Channels {
   email: boolean
 }
 
-export function NotificationSettings() {
+const channelOptions = [
+  {
+    id: 'inApp',
+    label: 'In-app notifications',
+    icon: Smartphone,
+    description: 'See reminders in Dayfold',
+  },
+  { id: 'email', label: 'Email reminders', icon: Mail, description: 'Receive reminders by email' },
+] as const
+
+function ReminderChannels(): ReactElement {
   const { account } = useWorkspace()
   const client = useQueryClient()
   const key = ['account', account.id, 'notifications', 'preferences']
@@ -25,53 +40,76 @@ export function NotificationSettings() {
       api<Channels>(path, { method: 'PUT', body, accountId: account.id }),
     onSuccess: async (updated) => {
       await client.cancelQueries({ queryKey: key, exact: true })
-      client.setQueryData(key, updated)
+      if (client.getQueryData<Account | null>(sessionKey)?.id === account.id) {
+        client.setQueryData(key, updated)
+      }
     },
   })
 
+  if (channels.isPending) return <Loading label="Loading notification settings…" />
+  const current = channels.data
+  if (!current)
+    return <RequestFailure error={channels.error} retry={() => void channels.refetch()} />
   return (
-    <div className="stack">
-      <section className="card stack">
-        <h2>Notifications</h2>
-        {channels.isPending ? (
-          <Loading />
-        ) : !channels.data ? (
-          <RequestFailure error={channels.error} retry={() => void channels.refetch()} />
-        ) : (
-          <fieldset className="form" disabled={save.isPending}>
-            <legend>Planner reminder channels</legend>
-            <label className="module-check">
-              <input
-                type="checkbox"
-                checked={channels.data.inApp}
-                onChange={(event) =>
-                  save.mutate({ inApp: event.target.checked, email: channels.data.email })
-                }
-              />{' '}
-              In-app notifications
-            </label>
-            <label className="module-check">
-              <input
-                type="checkbox"
-                checked={channels.data.email}
-                onChange={(event) =>
-                  save.mutate({ email: event.target.checked, inApp: channels.data.inApp })
-                }
-              />{' '}
-              Email reminders
-            </label>
-            {!account.emailVerified && (
-              <p className="muted">
-                <Link to="/settings/profile">Verify your email</Link> to receive email reminders.
-              </p>
-            )}
-            <p className="muted">Account security email is always sent when requested.</p>
-            {save.error && <ErrorNotice error={save.error} />}
-            {save.isSuccess && <p role="status">Preferences saved.</p>}
-          </fieldset>
+    <>
+      <fieldset disabled={save.isPending} className="settings-channel-list">
+        <legend className="visually-hidden">Planner reminder channels</legend>
+        {channelOptions.map(({ id, label, description, icon }) => (
+          <label className="settings-row settings-switch-row" key={id}>
+            <SettingsGlyph icon={icon} tone={id === 'email' ? 'sand' : 'slate'} />
+            <span className="settings-row-text">
+              <strong id={'channel-' + id}>{label}</strong>
+              <small>
+                {id === 'email' && !account.emailVerified
+                  ? 'Email verification required for delivery'
+                  : description}
+              </small>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="settings-switch"
+              aria-labelledby={'channel-' + id}
+              checked={current[id]}
+              onChange={(event) => save.mutate({ ...current, [id]: event.target.checked })}
+            />
+          </label>
+        ))}
+      </fieldset>
+      <div className="settings-channel-note profile-caption">
+        {!account.emailVerified && (
+          <p>
+            <Link to="/settings/profile">Verify your email</Link> to receive email reminders.
+          </p>
         )}
-      </section>
-      <AssistanceSettings />
+        <p>Account security email is always sent when requested.</p>
+      </div>
+      {save.error && <ErrorNotice error={save.error} />}
+      {save.isSuccess && (
+        <p role="status" className="profile-status">
+          Preferences saved.
+        </p>
+      )}
+    </>
+  )
+}
+
+export function NotificationSettings(): ReactElement {
+  return (
+    <div className="settings-dashboard settings-notifications">
+      <div className="settings-page-heading">
+        <SettingsGlyph icon={Bell} tone="sand" />
+        <div>
+          <h1>Notifications</h1>
+          <p>Manage reminders, briefings and quiet hours.</p>
+        </div>
+      </div>
+      <SettingsCard title="Reminder channels" icon={Bell} tone="sand">
+        <ReminderChannels />
+      </SettingsCard>
+      <div className="settings-dashboard" id="assistance-settings" tabIndex={-1}>
+        <AssistanceSettings />
+      </div>
     </div>
   )
 }

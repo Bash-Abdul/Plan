@@ -34,3 +34,11 @@ export interface WeeklyMeals {
   planned: Meal[]
   truncated: boolean
 }
+
+export function groceryView(params: URLSearchParams): 'shopping' | 'meals' {
+  const view = params.get('view')
+  if (view === 'shopping' || view === 'meals') return view
+  const add = params.get('add')
+  if (add === 'meal' || (params.has('date') && !params.has('list') && !add)) return 'meals'
+  return 'shopping'
+}

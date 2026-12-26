@@ -11,9 +11,19 @@ interface Insight {
   href: string
 }
 
-export function TodayInsights() {
+export function TodayInsights({ showsOverdue }: { showsOverdue: boolean }) {
   const query = usePlannerQuery<{ items: Insight[] }>('assistance', '/assistance/insights')
-  const items = query.data?.items
+  const items = query.data?.items.filter(
+    ({ kind }) =>
+      (kind === 'overdue-tasks' && !showsOverdue) ||
+      [
+        'schedule-conflict',
+        'overdue-bills',
+        'low-stock',
+        'budget-threshold',
+        'missed-commitments',
+      ].includes(kind),
+  )
   if (!items?.length && !query.error) return null
 
   return (

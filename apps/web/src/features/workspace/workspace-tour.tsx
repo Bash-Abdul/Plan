@@ -212,7 +212,7 @@ export function WorkspaceTourPage() {
   const { account } = useWorkspace()
   const modules = useModules(account.id)
   const navigate = useNavigate()
-  const close = () => void navigate('/settings/workspace')
+  const close = () => void navigate('/settings/profile#capabilities')
   if (modules.isPending) return <Loading label="Loading your tour…" />
   if (!modules.data) {
     return <RequestFailure error={modules.error} retry={() => void modules.refetch()} />
