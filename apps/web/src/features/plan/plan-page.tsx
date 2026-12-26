@@ -274,7 +274,7 @@ export function PlanPage(): ReactElement {
               </nav>
             )}
           </div>
-          <details className="plan-mobile-filters">
+          <details className="plan-calendar-filters">
             <summary>Calendar filters</summary>
             <PlanFilters modules={modules} />
           </details>

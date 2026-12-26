@@ -201,55 +201,6 @@
   margin-top: 10px;
 }
 
-.life-workspace-nav {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin-bottom: 14px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-}
-
-.life-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 38px;
-  color: var(--muted);
-  font-size: 0.82rem;
-  white-space: nowrap;
-}
-
-.life-back:hover {
-  color: var(--ink);
-}
-
-.my-life .life-workspace-tabs {
-  flex: 0 1 auto;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 3px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.my-life .life-workspace-tabs a {
-  min-height: 38px;
-  padding: 9px 12px;
-  border-radius: 8px;
-  font-size: 0.82rem;
-  font-weight: 500;
-}
-
-.life-workspace-tabs a[aria-current='page'] {
-  background: var(--paper-accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-
 .my-life .grocery-list-picker[aria-pressed='true'] small {
   color: var(--on-active);
 }
@@ -662,18 +613,6 @@
   justify-content: center;
   background: var(--soft);
   min-height: 39px;
-}
-
-.life-workspace-nav {
-  margin-bottom: 9px;
-}
-
-.my-life .life-workspace-tabs a {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--line);
-  margin: 2px 0;
 }
 
 .life-area-dashboard,

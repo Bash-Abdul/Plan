@@ -153,7 +153,7 @@ test('persists workspace settings across sessions and isolates account switches'
   await expect(page).toHaveURL(/\/tasks$/)
   await expect(page.getByRole('heading', { name: 'Tasks is disabled' })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Planner sections' })
-  await expect(nav.getByRole('link')).toHaveText(['Today', 'Plan', 'My Life'])
+  await expect(nav.locator('.workspace-nav-primary')).toHaveText(['Today', 'Plan', 'My Life'])
   await expect(nav.getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'location')
   await expect(
     page.getByRole('navigation', { name: 'Plan sections' }).getByRole('link'),

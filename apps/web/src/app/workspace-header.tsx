@@ -1,24 +1,13 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import {
-  CalendarDays,
-  ChevronRight,
-  LayoutGrid,
-  Moon,
-  BookOpen,
-  Search,
-  Settings,
-  Sun,
-  UserRound,
-} from 'lucide-react'
-import { Link, useLocation } from 'react-router'
+import { ChevronRight, Moon, Search, Settings, Sun, UserRound } from 'lucide-react'
+import { Link } from 'react-router'
 import { NotificationBell } from '../features/notifications/notification-center'
 import { MODULES, useSavePreferences } from '../features/workspace/workspace-api'
 import type { ModuleSetting } from '../features/workspace/workspace-api'
 import { useWorkspace } from '../features/workspace/workspace-context'
 import { Modal } from '../shared/ui/planner-ui'
 import { ErrorNotice } from './feedback'
-import { activeWorkspaceSection } from './workspace-sections'
 
 function PlannerSearch({ modules, close }: { modules: ModuleSetting[]; close: () => void }) {
   const [query, setQuery] = useState('')
@@ -122,27 +111,7 @@ export function WorkspaceHeader({
   const { account, effectiveTheme } = useWorkspace()
   const save = useSavePreferences(account.id)
   const [dialog, setDialog] = useState<'search' | null>(null)
-  const { pathname, search } = useLocation()
-  const holidaySetting = new URLSearchParams(search).get('holidays')
-  const holidayQuery = holidaySetting ? '?' + new URLSearchParams({ holidays: holidaySetting }) : ''
   const activeModules = modules.filter(({ enabled }) => enabled)
-  const notebook = activeModules.find(({ moduleId }) => moduleId === 'notebook')
-  const activeSection = activeWorkspaceSection(pathname)
-  const sections = [
-    { id: 'today', href: '/today' + holidayQuery, label: 'Today', icon: Sun },
-    { id: 'plan', href: '/plan' + holidayQuery, label: 'Plan', icon: CalendarDays },
-    { id: 'my-life', href: '/my-life', label: 'My Life', icon: LayoutGrid },
-    ...(notebook
-      ? [
-          {
-            id: 'notebook',
-            href: '/notebook',
-            label: notebook.displayLabel ?? 'Notes',
-            icon: BookOpen,
-          },
-        ]
-      : []),
-  ]
   const nextTheme = effectiveTheme === 'dark' ? 'light' : 'dark'
   const themeLabel = 'Switch to ' + nextTheme + ' mode'
 
@@ -150,14 +119,6 @@ export function WorkspaceHeader({
     <>
       <header className="workspace-header v2-workspace-header">
         {brand}
-        <nav aria-label="Planner sections" className="workspace-nav">
-          {sections.map(({ id, href, label, icon: Icon }) => (
-            <Link key={id} to={href} aria-current={activeSection === id ? 'location' : undefined}>
-              <Icon size={19} aria-hidden="true" />
-              <span>{label}</span>
-            </Link>
-          ))}
-        </nav>
         <div className="utilities workspace-tools">
           <button
             type="button"

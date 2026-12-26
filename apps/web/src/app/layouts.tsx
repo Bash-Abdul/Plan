@@ -15,6 +15,7 @@ import { WorkspaceContext, useWorkspace } from '../features/workspace/workspace-
 import type { Accent } from '../features/workspace/workspace-context'
 import { ErrorNotice, Loading, RequestFailure } from './feedback'
 import { WorkspaceHeader } from './workspace-header'
+import { WorkspaceSidebar } from './workspace-sidebar'
 
 export function Brand() {
   return (
@@ -228,22 +229,25 @@ export function WorkspaceLayout() {
   return (
     <>
       <WorkspaceHeader brand={<Brand />} modules={available ?? []} />
-      <main id="main" tabIndex={-1}>
-        {modules.isPending ? (
-          <Loading label="Loading your workspace…" />
-        ) : !modules.data ? (
-          <RequestFailure error={modules.error} retry={() => void modules.refetch()} />
-        ) : (
-          <>
-            {modules.isRefetchError && (
-              <div className="workspace-notice">
-                <RequestFailure error={modules.error} retry={() => void modules.refetch()} />
-              </div>
-            )}
-            <Outlet context={modules.data.modules} />
-          </>
-        )}
-      </main>
+      <div className="workspace-frame">
+        {modules.data && <WorkspaceSidebar modules={available ?? []} />}
+        <main id="main" tabIndex={-1}>
+          {modules.isPending ? (
+            <Loading label="Loading your workspace…" />
+          ) : !modules.data ? (
+            <RequestFailure error={modules.error} retry={() => void modules.refetch()} />
+          ) : (
+            <>
+              {modules.isRefetchError && (
+                <div className="workspace-notice">
+                  <RequestFailure error={modules.error} retry={() => void modules.refetch()} />
+                </div>
+              )}
+              <Outlet context={modules.data.modules} />
+            </>
+          )}
+        </main>
+      </div>
     </>
   )
 }

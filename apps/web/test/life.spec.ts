@@ -44,6 +44,9 @@ test('persists personal space preferences without changing module visibility', a
     'Finances',
     'Home',
   ])
+  await expect(
+    page.getByRole('navigation', { name: 'My Life spaces' }).getByRole('link'),
+  ).toHaveText(['Finances', 'Home'])
   expect(await (await page.request.get(modulePath, { headers })).json()).toEqual(before)
 
   await expect(dialog).toBeVisible()
@@ -108,4 +111,37 @@ test('opens My Life capabilities directly and preserves the date through browser
     'aria-current',
     'page',
   )
+})
+
+test('opens nested planner navigation on mobile and retains the active view after reload', async ({
+  page,
+}) => {
+  await setup(page, 'Mobile navigation')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const menu = page.getByRole('button', { name: 'Planner navigation' })
+  const nav = page.getByRole('navigation', { name: 'Planner sections' })
+  await expect(nav).toBeHidden()
+  await menu.click()
+  await nav.getByRole('link', { name: 'My Life', exact: true }).click()
+  await expect(page).toHaveURL(/\/my-life$/)
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+
+  await menu.click()
+  const spaces = nav.getByRole('navigation', { name: 'My Life spaces' })
+  await spaces.getByRole('link', { name: 'Wellbeing', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Wellbeing', level: 1 })).toBeVisible()
+  await menu.click()
+  const fitness = spaces
+    .getByRole('navigation', { name: 'Wellbeing sections' })
+    .getByRole('link', { name: 'Fitness', exact: true })
+  await fitness.click()
+  await expect(page.getByRole('heading', { name: 'Fitness', level: 1 })).toBeVisible()
+  await page.reload()
+  await menu.click()
+  await expect(fitness).toHaveAttribute('aria-current', 'page')
+  await fitness.focus()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+  await expect(nav).toBeHidden()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

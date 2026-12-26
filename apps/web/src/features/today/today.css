@@ -3,12 +3,6 @@
   padding-inline: clamp(16px, 2.25vw, 35px);
 }
 
-.shell:has(.today-v2) .v2-workspace-header {
-  margin-inline: -1px;
-  padding-inline: clamp(0px, 1vw, 15px);
-  margin-bottom: 24px;
-}
-
 .today-v2 {
   --today-activity: #e5e9d9;
   --today-event: #e1e5eb;
